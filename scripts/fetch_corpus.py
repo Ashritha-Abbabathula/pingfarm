@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
-UA = {"User-Agent": "Mozilla/5.0 (PingFarm student project; contact: check4ashritha@gmail.com)"}
+UA = {"User-Agent": "Mozilla/5.0 (PingFarm student project; github.com/Ashritha-Abbabathula/pingfarm)"}
 
 
 class _TextExtractor(HTMLParser):

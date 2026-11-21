@@ -16,7 +16,7 @@ from .prices import PriceRecord, fetch_prices
 
 NOMINATIM = "https://nominatim.openstreetmap.org/reverse"
 GEOCODE = "https://geocoding-api.open-meteo.com/v1/search"
-UA = {"User-Agent": "PingFarm student project (check4ashritha@gmail.com)"}
+UA = {"User-Agent": "PingFarm student project (github.com/Ashritha-Abbabathula/pingfarm)"}
 
 
 @dataclass
