@@ -70,6 +70,23 @@ class Reply:
     trace: list[str] = field(default_factory=list)  # human-readable steps, for debugging and demos
 
 
+@dataclass
+class Turn:
+    """One incoming message travelling through the agent's steps.
+
+    The plain `Agent` and the LangGraph `GraphAgent` (pingfarm/graph_agent.py) run these SAME step methods; they differ
+    only in who decides which step comes next (a for-loop here, a state graph there)."""
+    user_id: str
+    text: str | None = None
+    image: bytes | None = None
+    location: tuple[float, float] | None = None
+    trace: list = field(default_factory=list)
+    user: object = None
+    crop: str | None = None
+    intent: str | None = None
+    reply: "Reply | None" = None   # set by the step that finishes the conversation turn
+
+
 def detect_crop(text: str) -> str | None:
     low = text.lower()
     for crop, words in CROP_WORDS.items():
@@ -122,41 +139,65 @@ class Agent:
     # ---------------------------------------------------------------- main entry point
     def handle(self, user_id: str, text: str | None = None, image: bytes | None = None,
                location: tuple[float, float] | None = None) -> Reply:
-        trace: list[str] = []
-        self.state.touch_inbound(user_id)  # remember when they last wrote (WhatsApp's 24-hour messaging window)
-        if text and profile_tool.wants_deletion(text):
-            self.state.delete_user(user_id)
-            return Reply("Done. I deleted your profile, location and message history.", trace=["deleted user data"])
-        if location:
-            self.state.update_user(user_id, lat=location[0], lon=location[1], state=None, district=None)  # re-derive place later
-            return Reply("Thank you, I saved your location. You can now ask if it is a good day to spray, "
-                         "or ask for this week's weather outlook for your crop.", trace=["saved location"])
+        turn = Turn(user_id=user_id, text=text, image=image, location=location)
+        for step in (self.step_intake, self.step_photo, self.step_profile, self.step_route):
+            step(turn)
+            if turn.reply is not None:
+                return turn.reply
+        self.branch_for(turn.intent)(turn)
+        return turn.reply
 
-        user = self.state.get_user(user_id)
-        crop = detect_crop(text or "") or user.crop
-        if crop and crop != user.crop:
-            self.state.update_user(user_id, crop=crop)
+    def branch_for(self, intent: str | None):
+        """Which final step answers this intent. Anything that is not weather or price is a knowledge-base question."""
+        return {"spray_timing": self.step_spray, "outlook": self.step_outlook, "price": self.step_price}.get(intent, self.step_advice)
 
-        # ---- photo path
-        if image is not None:
-            if self.classifier is None:
-                return Reply("Photo diagnosis is not switched on yet. Please describe the problem in words.", trace=["no classifier"])
-            label, prob = self.classifier.predict(image)
-            trace.append(f"classifier: {label} (confidence {prob:.2f})")
-            if label is None:  # classifier abstained
-                return Reply(ASK_BETTER_PHOTO, abstained=True, trace=trace)
-            query = LABEL_TO_QUERY.get(label)
-            if query is None:
-                return Reply("The leaf looks healthy to me. If you still see a problem, send another photo or describe it.", trace=trace)
-            hits, sim = self._rag(query, trace)
-            ans = self.answerer.answer(query, hits, context=f"The photo looks like: {label.replace('__', ' ').replace('_', ' ')} (confidence {prob:.0%}).")
-            self.state.add_history(user_id, "user", "[photo]")
-            self.state.add_history(user_id, "bot", ans.text)
-            return Reply(ans.text, ans.sources, trace=trace + ([ "dose guard removed text"] if ans.guard_triggered else []))
+    # ---------------------------------------------------------------- the steps (each may finish the turn by setting turn.reply)
+    def step_intake(self, t: Turn) -> None:
+        t.trace = []
+        self.state.touch_inbound(t.user_id)  # remember when they last wrote (WhatsApp's 24-hour messaging window)
+        if t.text and profile_tool.wants_deletion(t.text):
+            self.state.delete_user(t.user_id)
+            t.reply = Reply("Done. I deleted your profile, location and message history.", trace=["deleted user data"])
+            return
+        if t.location:
+            self.state.update_user(t.user_id, lat=t.location[0], lon=t.location[1], state=None, district=None)  # re-derive place later
+            t.reply = Reply("Thank you, I saved your location. You can now ask if it is a good day to spray, "
+                            "or ask for this week's weather outlook for your crop.", trace=["saved location"])
+            return
+        t.user = self.state.get_user(t.user_id)
+        t.crop = detect_crop(t.text or "") or t.user.crop
+        if t.crop and t.crop != t.user.crop:
+            self.state.update_user(t.user_id, crop=t.crop)
 
-        text = (text or "").strip()
+    def step_photo(self, t: Turn) -> None:
+        if t.image is None:
+            return
+        if self.classifier is None:
+            t.reply = Reply("Photo diagnosis is not switched on yet. Please describe the problem in words.", trace=["no classifier"])
+            return
+        label, prob = self.classifier.predict(t.image)
+        t.trace.append(f"classifier: {label} (confidence {prob:.2f})")
+        if label is None:  # classifier abstained
+            t.reply = Reply(ASK_BETTER_PHOTO, abstained=True, trace=t.trace)
+            return
+        query = LABEL_TO_QUERY.get(label)
+        if query is None:
+            t.reply = Reply("The leaf looks healthy to me. If you still see a problem, send another photo or describe it.", trace=t.trace)
+            return
+        hits, sim = self._rag(query, t.trace)
+        ans = self.answerer.answer(query, hits, context=f"The photo looks like: {label.replace('__', ' ').replace('_', ' ')} (confidence {prob:.0%}).")
+        self.state.add_history(t.user_id, "user", "[photo]")
+        self.state.add_history(t.user_id, "bot", ans.text)
+        t.reply = Reply(ans.text, ans.sources, trace=t.trace + (["dose guard removed text"] if ans.guard_triggered else []))
+
+    def step_profile(self, t: Turn) -> None:
+        """Place names, soil, planting date and alert commands: things the farmer tells us about themselves."""
+        user_id = t.user_id
+        text = (t.text or "").strip()
+        t.text = text
         if not text:
-            return Reply("Please send a question or a photo of the leaf.", trace=["empty"])
+            t.reply = Reply("Please send a question or a photo of the leaf.", trace=["empty"])
+            return
 
         # ---- a place typed as words ("I live in Nashik, Maharashtra"): same effect as sharing a location pin
         place = profile_tool.parse_place(text, awaiting=user_id in self.awaiting_place)
@@ -165,12 +206,14 @@ class Agent:
             pos = self.geocode_fn(place[0], place[1], self.state)
             if pos is None:
                 self.awaiting_place.add(user_id)
-                return Reply(PLACE_NOT_FOUND, trace=[f"place not found: {place[0]}"])
+                t.reply = Reply(PLACE_NOT_FOUND, trace=[f"place not found: {place[0]}"])
+                return
             self.state.update_user(user_id, lat=pos[0], lon=pos[1], state=None, district=None)
             shown = place[0] + (f", {place[1]}" if place[1] else "")
-            return Reply(f"Thank you, I set your location to {shown}. If that is the wrong place, tell me again with the "
-                         "state. You can now ask if it is a good day to spray, or ask for the weather outlook for your crop.",
-                         trace=[f"saved place: {shown}"])
+            t.reply = Reply(f"Thank you, I set your location to {shown}. If that is the wrong place, tell me again with the "
+                            "state. You can now ask if it is a good day to spray, or ask for the weather outlook for your crop.",
+                            trace=[f"saved place: {shown}"])
+            return
 
         # ---- things the farmer tells us about themselves: soil, planting date, alert preference
         notes = []
@@ -184,78 +227,92 @@ class Agent:
             notes.append(f"planted on {planted}")
         alerts_on = profile_tool.parse_alert_command(text)
         if alerts_on is not None:
-            if alerts_on and (user.lat is None or not crop):
-                return Reply("To send alerts I need your location (tell me your village or town and state) and your crop (tomato or potato). "
-                             "Then say 'alerts on' again.", trace=["alerts need location and crop"])
+            if alerts_on and (t.user.lat is None or not t.crop):
+                t.reply = Reply("To send alerts I need your location (tell me your village or town and state) and your crop (tomato or potato). "
+                                "Then say 'alerts on' again.", trace=["alerts need location and crop"])
+                return
             self.state.update_user(user_id, alerts=alerts_on)
             msg = ("Alerts are ON. I will message you only when the forecast is high-risk for your crop, at most once a day. "
                    "Say 'alerts off' to stop." if alerts_on else "Alerts are OFF.")
-            return Reply(msg, trace=["alerts " + ("on" if alerts_on else "off")])
+            t.reply = Reply(msg, trace=["alerts " + ("on" if alerts_on else "off")])
+            return
         if notes and len(text) < 70 and "?" not in text:
-            return Reply("Noted (" + ", ".join(notes) + "). You can now ask me for the weather outlook for your crop.",
-                         trace=["profile updated: " + ", ".join(notes)])
-        user = self.state.get_user(user_id)
+            t.reply = Reply("Noted (" + ", ".join(notes) + "). You can now ask me for the weather outlook for your crop.",
+                            trace=["profile updated: " + ", ".join(notes)])
+            return
+        t.user = self.state.get_user(user_id)
 
-        intent = self.detect_intent(text)
-        trace.append(f"intent: {intent}; crop: {crop}")
-        self.state.add_history(user_id, "user", text)
-
+    def step_route(self, t: Turn) -> None:
+        t.intent = self.detect_intent(t.text)
+        t.trace.append(f"intent: {t.intent}; crop: {t.crop}")
+        self.state.add_history(t.user_id, "user", t.text)
         # ---- not about our crops at all: say what we CAN do instead of guessing
-        if intent == "other":
-            return Reply(SCOPE_TEXT, abstained=True, trace=trace + ["off-topic or small talk"])
+        if t.intent == "other":
+            t.reply = Reply(SCOPE_TEXT, abstained=True, trace=t.trace + ["off-topic or small talk"])
 
-        # ---- spray timing: weather tool
-        if intent == "spray_timing":
-            if user.lat is None:
-                self.awaiting_place.add(user_id)
-                return Reply(ASK_LOCATION, trace=trace)
-            try:
-                advice = weather_tool.spray_advice(self.weather_fn(user.lat, user.lon))
-            except Exception as exc:
-                return Reply("I could not reach the weather service right now. Please try again later.", trace=trace + [f"weather error: {type(exc).__name__}"])
-            trace.append(f"weather: ok_to_spray={advice.ok_to_spray}")
-            self.state.add_history(user_id, "bot", advice.reason)
-            return Reply(advice.reason, [{"title": "Open-Meteo forecast", "url": "https://open-meteo.com", "doc_id": "open-meteo"}], trace=trace)
+    def step_spray(self, t: Turn) -> None:
+        """Spray timing: weather tool."""
+        user, trace = t.user, t.trace
+        if user.lat is None:
+            self.awaiting_place.add(t.user_id)
+            t.reply = Reply(ASK_LOCATION, trace=trace)
+            return
+        try:
+            advice = weather_tool.spray_advice(self.weather_fn(user.lat, user.lon))
+        except Exception as exc:
+            t.reply = Reply("I could not reach the weather service right now. Please try again later.", trace=trace + [f"weather error: {type(exc).__name__}"])
+            return
+        trace.append(f"weather: ok_to_spray={advice.ok_to_spray}")
+        self.state.add_history(t.user_id, "bot", advice.reason)
+        t.reply = Reply(advice.reason, [{"title": "Open-Meteo forecast", "url": "https://open-meteo.com", "doc_id": "open-meteo"}], trace=trace)
 
-        # ---- outlook: weather-based disease risk, soil and season fit, which crop suits the weather
-        if intent == "outlook":
-            if user.lat is None:
-                self.awaiting_place.add(user_id)
-                return Reply(ASK_LOCATION, trace=trace)
-            try:
-                forecast = self.weather_fn(user.lat, user.lon)
-            except Exception as exc:
-                return Reply("I could not reach the weather service right now.", trace=trace + [f"weather error: {type(exc).__name__}"])
-            choosing = re.search(r"which crop|what (?:can|should) i (?:grow|plant)|tomato or potato|grow now|plant (?:potato|tomato)|आलू लगाना|लगाना ठीक|టమాటా వేయాలా", text.lower())
-            if choosing or not crop:
-                body = suit_tool.compare_crops(user.soil, forecast)
-                if crop:
-                    body += "\n\n" + suit_tool.outlook(crop, user.soil, forecast)
+    def step_outlook(self, t: Turn) -> None:
+        """Outlook: weather-based disease risk, soil and season fit, which crop suits the weather."""
+        user, crop, text, trace = t.user, t.crop, t.text, t.trace
+        if user.lat is None:
+            self.awaiting_place.add(t.user_id)
+            t.reply = Reply(ASK_LOCATION, trace=trace)
+            return
+        try:
+            forecast = self.weather_fn(user.lat, user.lon)
+        except Exception as exc:
+            t.reply = Reply("I could not reach the weather service right now.", trace=trace + [f"weather error: {type(exc).__name__}"])
+            return
+        choosing = re.search(r"which crop|what (?:can|should) i (?:grow|plant)|tomato or potato|grow now|plant (?:potato|tomato)|आलू लगाना|लगाना ठीक|టమాటా వేయాలా", text.lower())
+        if choosing or not crop:
+            body = suit_tool.compare_crops(user.soil, forecast)
+            if crop:
+                body += "\n\n" + suit_tool.outlook(crop, user.soil, forecast)
+        else:
+            stage = profile_tool.crop_stage(crop, user.planted_on)
+            head = f"Your {crop} is at: {stage}.\n" if stage else ""
+            body = head + risk_tool.summarize(crop, risk_tool.assess(crop, forecast)) + "\n\n" + suit_tool.outlook(crop, user.soil, forecast)
+        self.state.add_history(t.user_id, "bot", body)
+        sources = [{"title": "Open-Meteo forecast", "url": "https://open-meteo.com", "doc_id": "open-meteo"},
+                   {"title": "TNAU Agritech Portal", "url": "https://agritech.tnau.ac.in", "doc_id": "tnau"}]
+        t.reply = Reply(body, sources, trace=trace + ["outlook from forecast"])
+
+    def step_price(self, t: Turn) -> None:
+        """Price: mandi tool (nearby markets when we know where the farmer is)."""
+        user, crop, trace = t.user, t.crop, t.trace
+        if not crop:
+            t.reply = Reply("Which crop? Tomato or potato?", trace=trace)
+            return
+        try:
+            if user.lat is not None and self.price_fn is price_tool.fetch_prices:
+                msg, err = markets_tool.markets_for(user, crop, self.state)
+                if err == "no_key":
+                    msg = price_tool.describe_prices(None, crop)
             else:
-                stage = profile_tool.crop_stage(crop, user.planted_on)
-                head = f"Your {crop} is at: {stage}.\n" if stage else ""
-                body = head + risk_tool.summarize(crop, risk_tool.assess(crop, forecast)) + "\n\n" + suit_tool.outlook(crop, user.soil, forecast)
-            self.state.add_history(user_id, "bot", body)
-            sources = [{"title": "Open-Meteo forecast", "url": "https://open-meteo.com", "doc_id": "open-meteo"},
-                       {"title": "TNAU Agritech Portal", "url": "https://agritech.tnau.ac.in", "doc_id": "tnau"}]
-            return Reply(body, sources, trace=trace + ["outlook from forecast"])
+                msg = price_tool.describe_prices(self.price_fn(crop.title(), user.state), crop)
+        except Exception as exc:
+            t.reply = Reply("I could not reach the market-price service right now.", trace=trace + [f"price error: {type(exc).__name__}"])
+            return
+        t.reply = Reply(msg, [{"title": "Agmarknet via data.gov.in", "url": "https://data.gov.in", "doc_id": "agmarknet"}], trace=trace)
 
-        # ---- price: mandi tool (nearby markets when we know where the farmer is)
-        if intent == "price":
-            if not crop:
-                return Reply("Which crop? Tomato or potato?", trace=trace)
-            try:
-                if user.lat is not None and self.price_fn is price_tool.fetch_prices:
-                    msg, err = markets_tool.markets_for(user, crop, self.state)
-                    if err == "no_key":
-                        msg = price_tool.describe_prices(None, crop)
-                else:
-                    msg = price_tool.describe_prices(self.price_fn(crop.title(), user.state), crop)
-            except Exception as exc:
-                return Reply("I could not reach the market-price service right now.", trace=trace + [f"price error: {type(exc).__name__}"])
-            return Reply(msg, [{"title": "Agmarknet via data.gov.in", "url": "https://data.gov.in", "doc_id": "agmarknet"}], trace=trace)
-
-        # ---- advice: retrieval (RAG)
+    def step_advice(self, t: Turn) -> None:
+        """Advice: retrieval (RAG), the "do I know this?" gate, then the answerer and its dose guard."""
+        text, crop, trace = t.text, t.crop, t.trace
         # a Hindi/Telugu question may not name the crop in English, so we add it for the retriever
         query = text if (not crop or crop in text.lower()) else f"{crop} {text}"
         hits, sim = self._rag(query, trace, gate_text=text)
@@ -264,12 +321,14 @@ class Agent:
             p = self.gate.score(vec)
             trace.append(f"topic gate: p(answerable)={p:.2f}")
             if not self.gate.answerable(vec, text):
-                return Reply(ABSTAIN_TEXT, abstained=True, trace=trace)
+                t.reply = Reply(ABSTAIN_TEXT, abstained=True, trace=trace)
+                return
         elif sim < self.abstain_threshold:
-            return Reply(ABSTAIN_TEXT, abstained=True, trace=trace)
+            t.reply = Reply(ABSTAIN_TEXT, abstained=True, trace=trace)
+            return
         ans = self.answerer.answer(text, hits)
-        self.state.add_history(user_id, "bot", ans.text)
-        return Reply(ans.text, ans.sources, trace=trace + (["dose guard removed text"] if ans.guard_triggered else []))
+        self.state.add_history(t.user_id, "bot", ans.text)
+        t.reply = Reply(ans.text, ans.sources, trace=trace + (["dose guard removed text"] if ans.guard_triggered else []))
 
 
 def _load_threshold(path: Path | None) -> float:
