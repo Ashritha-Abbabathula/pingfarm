@@ -63,6 +63,9 @@ _UNIT_CANON = {
     "kg": "kg", "किलो": "kg", "కిలో": "kg",
     "g": "g", "gm": "g", "ग्राम": "g", "గ్రాము": "g", "గ్రాములు": "g",
     "mg": "mg", "ppm": "ppm", "%": "%", "percent": "%", "प्रतिशत": "%", "శాతం": "%",
+    # medicine labels (tests/test_guardrails.py checks the guard on medication-label text): micrograms, IU, tablets, drops
+    "mcg": "mcg", "µg": "mcg", "μg": "mcg", "iu": "iu",
+    "tablet": "tablet", "tablets": "tablet", "tab": "tablet", "tabs": "tablet", "drop": "drop", "drops": "drop",
 }
 _UNITS = sorted(_UNIT_CANON, key=len, reverse=True)  # longest first so "ml" is not read as "m"
 _DOSE = re.compile(
