@@ -1,0 +1,16 @@
+{
+  "n_scored": 24,
+  "judge": "Gemini via LangChain",
+  "nli_model": "cross-encoder/nli-deberta-v3-xsmall",
+  "ragas_faithfulness_mean": 0.962,
+  "ragas_answer_relevancy_mean": 0.944,
+  "ragas_faithfulness_by_language": {
+    "en": 1.0,
+    "hi": 0.935,
+    "te": 0.944
+  },
+  "nli_sentences_supported_en_mean": 0.167,
+  "nli_mean_best_entailment_en": 0.239,
+  "nli_n_english": 9,
+  "note": "small set, small judge scoring a sibling model; indicative only. The NLI model is small and strict on paraphrased scientific text, so read it as a lower bound next to the RAGAS number, not as a competing truth."
+}

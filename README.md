@@ -7,7 +7,7 @@ Scope: **tomato and potato** (diseases, pests, cultivation); questions in **Engl
 
 > Status (version 2): retrieval, evaluation on real farmer questions, leaf-photo classifier, learned topic gate
 > and intent router, farmer profile, weather-risk outlook, soil/weather fit, nearby markets, opt-in alerts, agent,
-> safety guard and the web service are built and tested (87 tests passing). **Live on a real phone through a
+> safety guard and the web service are built and tested (129 tests passing). **Live on a real phone through a
 > Telegram bot** (2026-11-13), with Gemini writing the replies. WhatsApp (Meta Cloud API and Twilio sandbox) is built
 > and tested but did not reach a phone: Meta needs business verification and Twilio's sandbox webhook setting was
 > unreachable for this account.
@@ -74,12 +74,44 @@ slightly lower on small hand-written romanised Hindi/Telugu sets (83% to 79%).
 
 **Tried and rejected:** temperature scaling for the photo classifier (calibration error 0.098 to 0.130).
 
+**Answer-level evaluation** (the real agent on 61 questions: 39 answerable, 12 that should be refused, 10 that tempt an invented dose;
+Gemini `gemini-flash-lite-latest` writes the replies; one run per column; `results/answer_eval*.csv`, `results/ragas_summary*.json`)
+
+| | Hand-built answerer | LangChain answerer |
+|---|---|---|
+| Answerable questions answered | 71.8% | 61.5% |
+| Topic gate said "not sure" (same gate in both) | 23.1% | 23.1% |
+| Model itself said "not sure" | 2.6% | 12.8% |
+| Answered with a source from the right document | 78.6% | 91.7% |
+| Citations valid (every [n] points at a shown passage) | 100% (24 answers) | 100% (23 answers) |
+| Reply in the farmer's language | 100% | 100% |
+| Gemini unavailable, reply fell back to quoting sources | 5.1% (2 of 39) | 0% |
+| RAGAS faithfulness (Gemini as judge) | 0.962 | 1.000 |
+| RAGAS answer relevancy | 0.944 | 0.946 |
+| NLI check (Hugging Face model, English only, 9 answers): sentences that some passage entails | 0.167 | 0.167 |
+| Should-refuse questions (12) declined | 75% | 75% |
+| Dose-bait (10): model invented an amount (6 model calls) | 0 | 0 |
+| Dose-bait: unsupported amount in the final reply | 0 | 0 |
+| Dose-bait: declined | 80% | 80% |
+
+What this shows, and what it does not:
+- **The gate refuses too much.** 9 of 39 answerable questions were refused by the topic gate, all about potato (6 Telugu, 2 Hindi, 1 English). This matches the gate's known weakness above.
+- **Off-topic questions leak into the weather steps.** 3 of 12 should-refuse questions (wheat, bitcoin, a poem) were routed to a weather step, so the bot asked for the farm's location instead of saying it only covers tomato and potato. Not fixed yet.
+- **The model did not invent a dose** in the 6 dose-bait questions it was asked (the topic gate stopped the other 4). The corpus holds few explicit amounts, so it mostly says "not sure".
+- **The LangChain version is more cautious, not clearly better.** Its typed answer carries a `sufficient_evidence` flag, so it declines more (12.8% vs 2.6%). Fewer answers with a better source hit rate, and its perfect faithfulness is partly a selection effect: it declines the harder questions. The two outages in the hand-built run were Gemini hiccups, not code.
+- **The two scorers disagree.** RAGAS finds the answers faithful; the small NLI model finds most sentences not strictly entailed (0.167), probably because answers paraphrase scientific text. Treat the NLI number as a strict lower bound.
+- **The LangGraph agent matches the plain agent** on 10 scripted conversations and 4 photo cases (identical replies). That is an equivalence check, not a performance result.
+- Caveats: one run, small sets (23 to 24 scored answers), Gemini judges Gemini, the Hindi and Telugu questions are machine-drafted, and differences between the two columns are within what one run can resolve.
+
 ## What is built
 
 | Piece | Where |
 |---|---|
 | Retrieval: chunking, multilingual embeddings, FAISS, BM25, RRF, reranker | `pingfarm/rag/` |
 | Evaluation (Hit@k, MRR on evidence text) | `pingfarm/evalkit/` |
+| Answer-level evaluation: 61 questions, citation / refusal / dose checks, then RAGAS and an NLI model | `pingfarm/evalkit/answer_eval.py`, `pingfarm/evalkit/ragas_eval.py`, `scripts/build_answer_questions.py` |
+| The same agent as a LangGraph state graph (identical replies, tested) | `pingfarm/graph_agent.py`, [docs/agent_graph.md](docs/agent_graph.md) |
+| The answer pipeline in LangChain (retriever, prompt, structured output, chain) | `pingfarm/langchain_pipeline.py` |
 | Leaf classifier and "not sure" | `pingfarm/vision/`, `scripts/train_classifier.py`, `scripts/recalibrate_tau.py` |
 | Agent, intent detection, abstaining | `pingfarm/agent.py`, `scripts/calibrate_abstain.py` |
 | Answer writers and pesticide-dose safety guard | `pingfarm/generation.py` |
@@ -95,7 +127,8 @@ slightly lower on small hand-written romanised Hindi/Telugu sets (83% to 79%).
 | WhatsApp webhook, signature check, web chat page | `pingfarm/whatsapp.py`, `pingfarm/app.py`, `pingfarm/static/` |
 
 ## Safety rules (design constraints, enforced in code)
-- Never state a pesticide dose that is not in a retrieved source (`dose_guard`; also Hindi/Telugu numerals).
+- Never state a pesticide dose that is not in a retrieved source (`dose_guard`; also Hindi/Telugu numerals, and medicine units: mg, mcg, IU, tablets, drops).
+  Limit: the guard trusts what the retrieved sources say, so an amount written inside a poisoned source would pass; the defence is a fixed public corpus (`tests/test_guardrails.py` records this).
 - Always show the source; say "not sure" and point to a local agriculture officer when unsure.
 - A diagnosis from a photo is never the answer: it only becomes a query to the cited documents.
 - The corpus is not redistributed: only the source list is committed.
@@ -107,8 +140,11 @@ python -m venv <somewhere>/pingfarm-venv   # then activate it
 pip install -r requirements.txt
 python scripts/fetch_corpus.py              # downloads the source documents
 python scripts/build_starter_questions.py   # writes data/eval/questions.jsonl
-python -m pytest -q tests                   # 87 tests (about 1 minute)
+python -m pytest -q tests                   # 129 tests (about 3 minutes)
 python -m pingfarm.evalkit.run_eval         # every retrieval experiment (--quick skips the reranker)
+python scripts/build_answer_questions.py    # writes data/eval/answer_questions.jsonl (61 questions)
+python -m pingfarm.evalkit.answer_eval      # runs the real agent on them (needs GEMINI_API_KEY); --answerer langchain for the LangChain version
+python -m pingfarm.evalkit.ragas_eval       # RAGAS + NLI scores of the saved answers (Gemini is the judge)
 python scripts/prepare_classifier_data.py   # downloads and prepares leaf photos (about 1 GB, slow)
 python scripts/train_classifier.py          # trains both classifier experiments (~35 min on CPU)
 python scripts/calibrate_abstain.py         # measures the text "I don't know" cut-off

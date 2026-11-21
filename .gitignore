@@ -21,3 +21,4 @@ data/kcc/
 *.env.txt
 
 results/*.log
+results/answer_eval_runs*.jsonl
