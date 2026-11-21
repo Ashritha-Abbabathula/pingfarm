@@ -19,3 +19,5 @@ data/kcc/
 .env.*
 !.env.example
 *.env.txt
+
+results/*.log
