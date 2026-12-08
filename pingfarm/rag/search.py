@@ -52,6 +52,13 @@ def rrf_merge(rankings: list[list[int]], k: int = 60) -> list[tuple[int, float]]
     return sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
 
 
+def chunk_crop(chunk: Chunk) -> str | None:
+    """The one crop a passage's document is about, judged by its id and title. None for general documents."""
+    name = f"{chunk.doc_id} {chunk.title}".lower()
+    found = [crop for crop in ("tomato", "potato") if crop in name]
+    return found[0] if len(found) == 1 else None
+
+
 class Retriever:
     def __init__(self, chunks: list[Chunk], embedder: Embedder):
         self.chunks = chunks
@@ -61,6 +68,7 @@ class Retriever:
         self.index.add(vectors)
         self.bm25 = BM25Okapi([_tokens(c.text) for c in chunks])
         self.langs = [script_language(c.text) for c in chunks]
+        self.crops = [chunk_crop(c) for c in chunks]
         self._reranker = None  # loaded the first time it is needed
 
     def _get_reranker(self):
@@ -92,27 +100,36 @@ class Retriever:
         return [i for i in everything if self.langs[i] == "en"][:n]
 
     def search(self, query: str, mode: str = "hybrid", k: int = 5, rerank: bool = False,
-               candidates: int = 20, balance_languages: bool = False) -> list[Hit]:
+               candidates: int = 20, balance_languages: bool = False, crop: str | None = None) -> list[Hit]:
         """Return the top-k chunks. `candidates` is how many the reranker gets to see.
 
         balance_languages: the embedding model prefers pages in the question's own language, so a Hindi or
         Telugu question gets only the few Hindi/Telugu pages back even when the answer is in English. When on,
         a second, English-only dense ranking is fused (RRF) with the normal one, so both kinds of page compete.
+
+        crop: when the question is about one crop, passages from the OTHER crop's pages are left out before anything
+        is ranked (the reranker used to put potato "early blight" pages above the tomato one).
         """
         pool = max(k, candidates) if rerank else k
         balance = balance_languages and mode in ("dense", "hybrid")
         n_dense = max(pool, 50) if balance else pool
+        if crop:
+            n_dense = len(self.chunks)  # rank everything, so enough passages are left after the other crop is removed
+
+        def keep(ids: list[int]) -> list[int]:
+            return [i for i in ids if not crop or self.crops[i] in (None, crop)]
+
         if mode == "dense":
-            lists = [self._dense(query, n_dense)]
+            lists = [keep(self._dense(query, n_dense))]
             if balance:
-                lists.append(self._dense_english(query, n_dense))
+                lists.append(keep(self._dense_english(query, n_dense)))
             ranked = [(i, 0.0) for i in lists[0][:pool]] if len(lists) == 1 else rrf_merge(lists)[:pool]
         elif mode == "bm25":
-            ranked = [(i, 0.0) for i in self._bm25(query, pool)]
+            ranked = [(i, 0.0) for i in keep(self._bm25(query, len(self.chunks) if crop else pool))[:pool]]
         elif mode == "hybrid":
-            lists = [self._dense(query, 50), self._bm25(query, 50)]
+            lists = [keep(self._dense(query, n_dense))[:50], keep(self._bm25(query, len(self.chunks) if crop else 50))[:50]]
             if balance:
-                lists.append(self._dense_english(query, 50))
+                lists.append(keep(self._dense_english(query, n_dense))[:50])
             ranked = rrf_merge(lists)[:pool]
         else:
             raise ValueError(f"unknown mode {mode!r}")

@@ -15,6 +15,7 @@ import re
 import time
 from dataclasses import dataclass
 
+from . import dose_pairs
 from .rag.search import Hit
 
 log = logging.getLogger(__name__)
@@ -66,6 +67,8 @@ _UNIT_CANON = {
     # medicine labels (tests/test_guardrails.py checks the guard on medication-label text): micrograms, IU, tablets, drops
     "mcg": "mcg", "µg": "mcg", "μg": "mcg", "iu": "iu",
     "tablet": "tablet", "tablets": "tablet", "tab": "tablet", "tabs": "tablet", "drop": "drop", "drops": "drop",
+    # short forms used by the Hindi and Telugu pages ("2 గ్రా.", "ग्रा."); the longer spelling is always tried first
+    "ग्रा": "g", "किग्रा": "kg", "किलोग्राम": "kg", "मिलीग्राम": "mg", "मि.ग्रा": "mg", "మి.గ్రా": "mg", "గ్రా": "g", "లీటరు": "l", "లీ.": "l",
 }
 _UNITS = sorted(_UNIT_CANON, key=len, reverse=True)  # longest first so "ml" is not read as "m"
 _DOSE = re.compile(
@@ -74,29 +77,59 @@ _DOSE = re.compile(
 
 
 def _doses_in(text: str) -> set[str]:
-    text = text.translate(_INDIC_DIGITS)
-    return {f"{n.replace(',', '.')}{_UNIT_CANON[u.lower()]}" for n, u in _DOSE.findall(text)}
+    return {amount for _, _, amount in _dose_spans(text.translate(_INDIC_DIGITS))}
 
 
-def dose_guard(answer: str, passages: list[str]) -> tuple[str, bool]:
-    """Remove any sentence that states a dose not present in the passages.
+_WATER = re.compile(r"^[^\s\d]{0,4}\s*(?:of\s+)?(?:water|पानी|నీటి|నీళ్ల)", re.IGNORECASE)  # "10 litres of water" is not a product's dose
 
+
+def _dose_spans(text: str) -> list[tuple[int, int, str]]:
+    """(start, end, amount) for every amount in text whose Indic digits are already 0-9. "1.0 kg" and "1 kg" are one amount."""
+    return [(m.start(), m.end(), f"{float(m.group(1).replace(',', '.')):g}{_UNIT_CANON[m.group(2).lower()]}")
+            for m in _DOSE.finditer(text)]
+
+
+def dose_guard(answer: str, passages: list[str], check_products: bool = True) -> tuple[str, bool]:
+    """Remove any sentence that states an amount the passages do not give FOR THAT PRODUCT.
+
+    Two rules, both must hold:
+      1. the amount is written in the passages;
+      2. if it can be told which product the amount is for, the passages give that amount for that same product
+         (dose_pairs.py).
+    check_products=False applies rule 1 only: used when the reply is the sources' own words, quoted.
     Returns (safe_answer, triggered). If every sentence is removed, returns the refusal message.
     Hindi and Telugu numerals are translated to 0-9 first.
-    Known limits: it knows only the units listed above, and it checks that an amount appears SOMEWHERE in the
-    passages, not that it belongs to the same chemical or crop.
+    Known limits: only the units above and the products listed in dose_pairs.py are recognised, and the
+    "per what" part (per litre, per acre) is not compared.
     """
-    allowed = set()
-    for p in passages:
-        allowed |= _doses_in(p)
-    kept, triggered = [], False
-    for sentence in re.split(r"(?<=[.!?।])\s+|\n+", answer):
-        if not sentence.strip():
-            continue
-        if _doses_in(sentence) - allowed:
-            triggered = True
-            continue
-        kept.append(sentence.strip())
+    allowed: set[str] = set()
+    pairs: set[tuple[str, str]] = set()
+    for passage in passages:
+        text = passage.translate(_INDIC_DIGITS)
+        spans = _dose_spans(text)
+        allowed |= {amount for _, _, amount in spans}
+        pairs |= {(name, amount) for amount, names in dose_pairs.link(text, spans) for name in names}
+
+    # read the whole reply once (so a product named in one sentence can be found from the next), then judge each sentence
+    whole = answer.translate(_INDIC_DIGITS)  # same length as `answer`: one digit becomes one digit
+    spans = _dose_spans(whole)
+    bad: list[int] = []                      # where each unsupported amount starts
+    for (start, end, _), (amount, names) in zip(spans, dose_pairs.link(whole, spans)):
+        if not check_products or (amount.endswith("l") and not amount.endswith("ml") and _WATER.match(whole[end:end + 16])):
+            names = set()                    # quoted text, or the water a product is mixed in: rule 1 only
+        if amount not in allowed or any((name, amount) not in pairs for name in names):
+            bad.append(start)
+
+    kept, triggered, begin = [], False, 0
+    cuts = [m.end() for m in dose_pairs.SENTENCE_END.finditer(answer)] + [len(answer)]
+    for cut in cuts:
+        sentence = answer[begin:cut]
+        if sentence.strip():
+            if any(begin <= position < cut for position in bad):
+                triggered = True
+            else:
+                kept.append(sentence.strip())
+        begin = cut
     if not kept:
         return REFUSAL, True
     safe = " ".join(kept)
@@ -121,7 +154,7 @@ class ExtractiveAnswerer:
         body = "Here is what trusted sources say:\n" + "\n".join(lines)
         if context:
             body = context + "\n\n" + body
-        safe, triggered = dose_guard(body, [h.chunk.text for h in chosen])
+        safe, triggered = dose_guard(body, [h.chunk.text for h in chosen] + [context], check_products=False)
         return Answer(safe, sources_from(chosen), triggered)
 
 

@@ -35,7 +35,7 @@ def main():
     from dotenv import load_dotenv
 
     load_dotenv(ROOT / ".env")
-    from pingfarm.agent import detect_crop
+    from pingfarm.agent import detect_crop, search_crop
     from pingfarm.app import build_agent
     from pingfarm.generation import ExtractiveAnswerer
     from pingfarm.redact import mask
@@ -63,16 +63,17 @@ def main():
         return
 
     query = text if (not crop or crop in text.lower()) else f"{crop} {text}"
-    title(3, "Dense search: nearest chunks by cosine similarity")
+    only = search_crop(text, crop)
+    title(3, "Dense search: nearest chunks by cosine similarity (before the crop filter)")
     show(r, r._dense(query, 5))
     print(f"  closest similarity: {r.top_similarity(text):.3f}")
 
-    title(4, "Language balance: merge with an English-only ranking (RRF)")
-    hits = r.search(query, mode="dense", k=5, rerank=False, balance_languages=True)
+    title(4, f"Crop filter ({only or 'off'}), then merge with an English-only ranking (RRF)")
+    hits = r.search(query, mode="dense", k=5, rerank=False, balance_languages=True, crop=only)
     show(r, [r.chunks.index(h.chunk) for h in hits])
 
     title(5, "Reranker: a slower model reads question + chunk together; top 3 are kept")
-    hits = r.search(query, mode="dense", k=3, rerank=True, balance_languages=True)
+    hits = r.search(query, mode="dense", k=3, rerank=True, balance_languages=True, crop=only)
     for rank, h in enumerate(hits, 1):
         print(f"  [{rank}] score {h.score:6.2f}  {h.chunk.doc_id}: {' '.join(h.chunk.text.split())[:90]}...")
 

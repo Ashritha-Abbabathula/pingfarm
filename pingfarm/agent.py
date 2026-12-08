@@ -89,6 +89,15 @@ class Turn:
     reply: "Reply | None" = None   # set by the step that finishes the conversation turn
 
 
+def search_crop(text: str, remembered: str | None) -> str | None:
+    """Which crop's pages to search: the one the message names; none if it names both; else the remembered crop."""
+    low = text.lower()
+    named = [crop for crop, words in CROP_WORDS.items() if any(w.lower() in low for w in words)]
+    if named:
+        return named[0] if len(named) == 1 else None
+    return remembered
+
+
 def detect_crop(text: str) -> str | None:
     low = text.lower()
     for crop, words in CROP_WORDS.items():
@@ -131,12 +140,12 @@ class Agent:
             return intent
         return self.intents.detect(text)
 
-    def _rag(self, query: str, trace: list[str], k: int = 3, gate_text: str | None = None):
+    def _rag(self, query: str, trace: list[str], k: int = 3, gate_text: str | None = None, crop: str | None = None):
         """Retrieve for `query`. The "do I know this?" gate looks at `gate_text` (the farmer's own words):
         we must NOT judge it on `query`, because adding a crop name ("tomato ...") drags ANY question,
         even about France, closer to our tomato documents and past the cut-off."""
         hits = self.retriever.search(query, mode="dense", k=k, rerank=self.rerank,
-                                     balance_languages=self.balance_languages)
+                                     balance_languages=self.balance_languages, crop=crop)
         sim = self.retriever.top_similarity(gate_text if gate_text is not None else query)
         trace.append(f"retrieved {len(hits)} passages; closest similarity {sim:.3f} (abstain below {self.abstain_threshold:.3f})")
         return hits, sim
@@ -189,7 +198,7 @@ class Agent:
         if query is None:
             t.reply = Reply("The leaf looks healthy to me. If you still see a problem, send another photo or describe it.", trace=t.trace)
             return
-        hits, sim = self._rag(query, t.trace)
+        hits, sim = self._rag(query, t.trace, crop=label.split("__")[0])
         ans = self.answerer.answer(query, hits, context=f"The photo looks like: {label.replace('__', ' ').replace('_', ' ')} (confidence {prob:.0%}).")
         self.state.add_history(t.user_id, "user", "[photo]")
         self.state.add_history(t.user_id, "bot", ans.text)
@@ -321,7 +330,7 @@ class Agent:
         text, crop, trace = t.text, t.crop, t.trace
         # a Hindi/Telugu question may not name the crop in English, so we add it for the retriever
         query = text if (not crop or crop in text.lower()) else f"{crop} {text}"
-        hits, sim = self._rag(query, trace, gate_text=text)
+        hits, sim = self._rag(query, trace, gate_text=text, crop=search_crop(text, crop))
         if self.gate is not None:
             vec = self.embedder.embed_queries([text])[0]
             p = self.gate.score(vec)
