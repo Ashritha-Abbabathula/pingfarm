@@ -22,6 +22,7 @@ from pathlib import Path
 from .intents import IntentClassifier, IntentDetector
 from .rag.embed import Embedder
 from .rag.search import Retriever
+from .scope import keeps_route
 from . import profile as profile_tool
 from .state import State
 from .tools import markets as markets_tool
@@ -118,7 +119,10 @@ class Agent:
     def detect_intent(self, text: str) -> str:
         if self.intent_clf is not None:
             vec = self.embedder.embed_queries([text])[0]
-            intent = self.intent_clf.detect(vec)
+            scores = self.intent_clf.scores(vec)
+            intent = max(scores, key=scores.get)
+            if not keeps_route(text, intent, scores[intent]):  # off-topic message heading for a weather or price step
+                return "other"
             # safety net: if the router says "off-topic" but the topic gate is confident the knowledge base can
             # answer it, trust the gate (an in-scope Hindi/Telugu question must not get the generic scope message)
             if intent == "other" and self.gate is not None and self.gate.answerable(vec, text):
