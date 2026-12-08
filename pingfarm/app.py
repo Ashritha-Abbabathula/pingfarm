@@ -47,6 +47,9 @@ def build_agent(state: State | None = None, answerer=None, classifier=None) -> A
     """Wire everything together. Config from our experiments: fixed-200 chunks + header, dense search + reranker
     (hit@3 0.77 on the starter set). The abstain threshold was calibrated on this same retriever.
 
+    PINGFARM_MODE=kiosk (the default) is the village-centre bot: farmer profiles, buttons, four languages (kiosk/).
+    PINGFARM_MODE=classic is the earlier question-and-answer bot on its own.
+
     Two optional switches (environment or .env); both keep the same retrieval, gate and dose guard:
       PINGFARM_ENGINE=langgraph     run the steps as a LangGraph state graph (graph_agent.py)
       PINGFARM_ANSWERER=langchain   write the answer with the LangChain chain (langchain_pipeline.py)"""
@@ -59,8 +62,13 @@ def build_agent(state: State | None = None, answerer=None, classifier=None) -> A
         from .graph_agent import GraphAgent
 
         engine = GraphAgent
-    return engine(retriever, answerer or choose_answerer(), embedder, state or State(ROOT / "data" / "pingfarm.sqlite"),
-                  classifier=classifier, rerank=True)
+    agent = engine(retriever, answerer or choose_answerer(), embedder, state or State(ROOT / "data" / "pingfarm.sqlite"),
+                   classifier=classifier, rerank=True)
+    if os.environ.get("PINGFARM_MODE", "kiosk").strip().lower() == "classic":
+        return agent
+    from .kiosk import KioskAgent
+
+    return KioskAgent(agent)
 
 
 def _load_classifier():
@@ -133,7 +141,8 @@ def create_app(agent: Agent | None = None, wa: WhatsAppClient | None = None, twi
     def ask(body: AskBody):
         loc = (body.lat, body.lon) if body.lat is not None and body.lon is not None else None
         r = get_agent().handle(body.user_id, text=body.text, location=loc)
-        return {"text": r.text, "sources": r.sources, "abstained": r.abstained, "trace": r.trace}
+        return {"text": r.text, "sources": r.sources, "abstained": r.abstained, "trace": r.trace,
+                "buttons": getattr(r, "buttons", [])}
 
     @app.post("/ask/photo")
     async def ask_photo(user_id: str = Form("demo"), photo: UploadFile = File(...)):
@@ -221,7 +230,15 @@ def _handle(agent, wa, msg) -> None:
             body = reply.text
             if reply.sources:
                 body += "\n\nSources: " + "; ".join(s["title"] for s in reply.sources[:2])
-        wa.send_text(msg.sender, body)
+        buttons = getattr(reply, "buttons", None)
+        if buttons is not None and hasattr(wa, "send_sticker"):  # a channel with buttons and stickers (Telegram)
+            if reply.sticker:
+                wa.send_sticker(msg.sender, reply.sticker)
+            wa.send_text(msg.sender, body, buttons=buttons)
+        else:
+            if buttons:  # elsewhere the choices are listed, to be typed
+                body += "\n\n" + "  |  ".join(label for row in buttons for label in row)
+            wa.send_text(msg.sender, body)
     except Exception:  # never leave a farmer without any answer
         wa.send_text(msg.sender, "Sorry, something went wrong on my side. Please try again in a little while.")
         raise

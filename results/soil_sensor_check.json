@@ -1,0 +1,22 @@
+{
+  "source": "doi 10.17632/35wh56287y.2 (CC BY 4.0), 1 field, 3 irrigation lines, summer 2023",
+  "three_day_windows": 213,
+  "days_covered": 71,
+  "bot_model_on_all_probe_windows": {
+    "mae_model": 0.0364,
+    "mae_no_change": 0.0284
+  },
+  "trained_on_probes_tested_on_later_weeks": {
+    "train_windows": 138,
+    "test_windows": 75,
+    "mae_without_water_amount": 0.035,
+    "mae_with_water_amount": 0.0454,
+    "mae_no_change": 0.018,
+    "mae_bot_model": 0.0309
+  },
+  "lines": [
+    1,
+    2,
+    3
+  ]
+}

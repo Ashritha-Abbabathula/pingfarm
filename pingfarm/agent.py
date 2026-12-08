@@ -118,6 +118,7 @@ class Agent:
         self.balance_languages = balance_languages  # English pages compete for Hindi/Telugu questions (D37)
         self.weather_fn, self.price_fn, self.geocode_fn = weather_fn, price_fn, geocode_fn
         self.awaiting_place: set[str] = set()  # users we just asked 'where is your farm?'
+        self.question_suffix = ""               # the kiosk asks for English here, then translates
         self.embedder = embedder
         self.abstain_threshold = abstain_threshold if abstain_threshold is not None else _load_threshold(calibration_path)
         self.intents = IntentDetector(embedder)                      # nearest-centroid (fallback)
@@ -358,7 +359,7 @@ class Agent:
         elif sim < self.abstain_threshold:
             t.reply = Reply(ABSTAIN_TEXT, abstained=True, trace=trace)
             return
-        ans = self.answerer.answer(text, hits)
+        ans = self.answerer.answer(text + self.question_suffix, hits)
         reply, notes = self._checked(ans, search_crop(text, crop))
         self.state.add_history(t.user_id, "bot", reply)
         t.reply = Reply(reply, ans.sources, trace=trace + notes)

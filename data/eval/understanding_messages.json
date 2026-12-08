@@ -1,0 +1,29 @@
+{
+  "note": "Written by an AI assistant, not by farmers, and not checked by a native speaker. Good for catching breakage, not a measure of real-world accuracy.",
+  "messages": [
+    {"text": "When should I water my tomato plants?", "language": "en", "romanised": false, "intent": "watering"},
+    {"text": "My potato leaves have brown rings, what is this?", "language": "en", "romanised": false, "intent": "crop_question"},
+    {"text": "I have 6 quintal tomato to sell, where do I get more money?", "language": "en", "romanised": false, "intent": "sell"},
+    {"text": "my soil ph is 6.7 and moisture 28, what should I plant", "language": "en", "romanised": false, "intent": "soil_check"},
+    {"text": "who won the cricket match yesterday", "language": "en", "romanised": false, "intent": "off_topic"},
+    {"text": "naa tomato mokkalaki neellu eppudu pettali?", "language": "te", "romanised": true, "intent": "watering"},
+    {"text": "naa tomato aakulu pasupu rangu loki maaruthunnayi em cheyali", "language": "te", "romanised": true, "intent": "crop_question"},
+    {"text": "naa daggara 500 kilolu bangaladumpa undi, ekkada ammithe manchidi", "language": "te", "romanised": true, "intent": "sell"},
+    {"text": "mannu ph 5.2 vacchindi, ippudu ee panta veyali", "language": "te", "romanised": true, "intent": "soil_check"},
+    {"text": "aakula meeda nalla machalu vasthunnayi", "language": "te", "romanised": true, "intent": "crop_question"},
+    {"text": "టమాటా మొక్కలకు ఎన్ని రోజులకు ఒకసారి నీళ్లు పెట్టాలి?", "language": "te", "romanised": false, "intent": "watering"},
+    {"text": "బంగాళాదుంప ఆకుల మీద నల్ల మచ్చలు వస్తున్నాయి", "language": "te", "romanised": false, "intent": "crop_question"},
+    {"text": "టమాటా అమ్మాలి, ధర ఎక్కడ ఎక్కువ?", "language": "te", "romanised": false, "intent": "sell"},
+    {"text": "మా నేల pH 6.8 ఉంది, ఏ పంట వేయాలి?", "language": "te", "romanised": false, "intent": "soil_check"},
+    {"text": "en thakkali chedikku eppo thanni vidanum?", "language": "ta", "romanised": true, "intent": "watering"},
+    {"text": "thakkali ilai manjal aaguthu enna pannanum", "language": "ta", "romanised": true, "intent": "crop_question"},
+    {"text": "enkitta 3 quintal urulaikizhangu irukku, enga vikkalam", "language": "ta", "romanised": true, "intent": "sell"},
+    {"text": "mann ph 6.9 irukku, enna payir podalam", "language": "ta", "romanised": true, "intent": "soil_check"},
+    {"text": "தக்காளி செடிக்கு எத்தனை நாளுக்கு ஒரு முறை தண்ணீர் விட வேண்டும்?", "language": "ta", "romanised": false, "intent": "watering"},
+    {"text": "உருளைக்கிழங்கு இலைகளில் கருப்பு புள்ளிகள் உள்ளன", "language": "ta", "romanised": false, "intent": "crop_question"},
+    {"text": "தக்காளி விற்க வேண்டும், எங்கே விலை அதிகம்?", "language": "ta", "romanised": false, "intent": "sell"},
+    {"text": "எங்கள் மண் pH 5.1, எந்த பயிர் நல்லது?", "language": "ta", "romanised": false, "intent": "soil_check"},
+    {"text": "inka entha mandu kottali daaniki", "language": "te", "romanised": true, "intent": "crop_question", "history": [["user", "My tomato has early blight."], ["bot", "Spray Mancozeb after removing affected leaves."]], "must_mention": "blight"},
+    {"text": "adhukku evvalavu thanni venum", "language": "ta", "romanised": true, "intent": "watering", "history": [["user", "I planted potato last week."], ["bot", "Good. Ask me anything about it."]], "must_mention": "potato"}
+  ]
+}

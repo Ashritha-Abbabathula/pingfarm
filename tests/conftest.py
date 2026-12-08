@@ -23,3 +23,4 @@ def no_real_keys(monkeypatch):
     for name in REAL_KEYS:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("PINGFARM_PRELOAD", "0")  # never load the big models in the background during a test
+    monkeypatch.setenv("PINGFARM_MODE", "classic")  # the kiosk bot has its own tests (test_kiosk.py)

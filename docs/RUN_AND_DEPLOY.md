@@ -178,6 +178,15 @@ In `.env` or the shell before starting the app (both keep the same search, topic
 python scripts/trace_question.py "How do I control leaf curl virus in tomato?"
 ```
 
+## The village-centre bot (default)
+
+1. Needs `TELEGRAM_BOT_TOKEN` and `GEMINI_API_KEY` in `.env` (sections 2a and 3c). `DATA_GOV_API_KEY` is optional.
+2. The soil moisture model file is in the repository. To train it again: `python scripts/train_soil_model.py`.
+3. Start the app: `python -m uvicorn pingfarm.app:app --port 8000`, wait about a minute, open the bot, press **▶️ Start**.
+4. Demo path: New farmer, language, village; type `ph 6.7 moisture 28 humidity 55 temp 27`; tap Water; ask about a sick
+   leaf in Telugu in English letters; send a leaf photo; tap Sell; End.
+5. `PINGFARM_MODE=classic` in `.env` returns to the earlier bot.
+
 ## Troubleshooting
 - **Webhook verification fails:** the app is not running, the tunnel address changed (free tunnels change on restart), or the verify token differs by one character.
 - **No reply on WhatsApp:** check you added your phone as a recipient, the token has not expired (24 h), and the terminal running `uvicorn` for errors.

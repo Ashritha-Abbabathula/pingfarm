@@ -1,0 +1,98 @@
+{
+  "messages": 24,
+  "rules": {
+    "language": "21/24",
+    "english_letters": "21/24",
+    "intent": "22/24",
+    "follow_up_resolved": "0/2",
+    "counted": 24,
+    "wrong": [
+      {
+        "text": "who won the cricket match yesterday",
+        "got": [
+          "en",
+          false,
+          "crop_question"
+        ],
+        "english": "who won the cricket match yesterday",
+        "language_ok": true,
+        "romanised_ok": true,
+        "intent_ok": false,
+        "context_ok": null
+      },
+      {
+        "text": "aakula meeda nalla machalu vasthunnayi",
+        "got": [
+          "en",
+          false,
+          "crop_question"
+        ],
+        "english": "aakula meeda nalla machalu vasthunnayi",
+        "language_ok": false,
+        "romanised_ok": false,
+        "intent_ok": true,
+        "context_ok": null
+      },
+      {
+        "text": "టమాటా మొక్కలకు ఎన్ని రోజులకు ఒకసారి నీళ్లు పెట్టాలి?",
+        "got": [
+          "te",
+          false,
+          "crop_question"
+        ],
+        "english": "టమాటా మొక్కలకు ఎన్ని రోజులకు ఒకసారి నీళ్లు పెట్టాలి?",
+        "language_ok": true,
+        "romanised_ok": true,
+        "intent_ok": false,
+        "context_ok": null
+      },
+      {
+        "text": "enkitta 3 quintal urulaikizhangu irukku, enga vikkalam",
+        "got": [
+          "en",
+          false,
+          "sell"
+        ],
+        "english": "enkitta 3 quintal urulaikizhangu irukku, enga vikkalam",
+        "language_ok": false,
+        "romanised_ok": false,
+        "intent_ok": true,
+        "context_ok": null
+      },
+      {
+        "text": "inka entha mandu kottali daaniki",
+        "got": [
+          "en",
+          false,
+          "crop_question"
+        ],
+        "english": "inka entha mandu kottali daaniki",
+        "language_ok": false,
+        "romanised_ok": false,
+        "intent_ok": true,
+        "context_ok": false
+      },
+      {
+        "text": "adhukku evvalavu thanni venum",
+        "got": [
+          "ta",
+          true,
+          "watering"
+        ],
+        "english": "adhukku evvalavu thanni venum",
+        "language_ok": true,
+        "romanised_ok": true,
+        "intent_ok": true,
+        "context_ok": false
+      }
+    ]
+  },
+  "gemini": {
+    "language": "24/24",
+    "english_letters": "24/24",
+    "intent": "24/24",
+    "follow_up_resolved": "2/2",
+    "counted": 24,
+    "wrong": []
+  }
+}

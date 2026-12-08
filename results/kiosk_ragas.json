@@ -1,0 +1,91 @@
+{
+  "questions": 8,
+  "written_by_model_and_scored": 6,
+  "faithfulness_mean": 0.929,
+  "answer_relevancy_mean": 0.969,
+  "scores": {
+    "k1": {
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.997200366984255
+    },
+    "k2": {
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.9206513549366251
+    },
+    "k3": {
+      "faithfulness": 0.9090909090909091,
+      "answer_relevancy": 0.9870460316146425
+    },
+    "k4": {
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.9961001972046067
+    },
+    "k5": {
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.9555254436402185
+    },
+    "k7": {
+      "faithfulness": 0.6666666666666666,
+      "answer_relevancy": 0.9577281404207694
+    }
+  },
+  "turns": [
+    {
+      "id": "k1",
+      "typed": "How do I control early blight in tomato?",
+      "read_as": "How do I control early blight in tomato?",
+      "kind": "written",
+      "reply": "🐿️ To control early blight in tomato, follow these steps:\n1. Remove and destroy crop debris.\n2. Practice crop rotation.\n3. Treat seeds with Trichoderma asperellum @ 4g/kg seeds.\n4. Spray with one of the following: - Iprodione 50% WP @ 600 g/ac - Azoxystrobin 23% SC @ 200 ml/ac - Mancozeb 35% SC @ 1 kg/ac - Metiram 70% WG @ 1.0 kg/ac - Pyraclostrobin 20% WG @ 200 g/ac - Zineb 75% WP @ 800 g/ac - Azoxystrobin 18.2%+Difenoconazole 11.4% SC @ 200 ml/ac - Metiram55% + Pyraclostrobin5% WG @ 600 g/ac - Tebuconazole 50% + Trifloxystrobin 25% WG@ 140g/ac"
+    },
+    {
+      "id": "k2",
+      "typed": "naa tomato aakulu mudathalu paduthunnayi, em cheyali?",
+      "read_as": "My tomato leaves are getting curled, what should I do?",
+      "kind": "written",
+      "reply": "🐿️ Here is what you can do for tomato leaf curl:\n1. Raise your nursery in a protected condition.\n2. Grow Sorghum, Maize, or Bajra as a barrier crop.\n3. Use disease-free seeds.\n4. Use yellow sticky traps @ 5nos./ac or 12 /ha.\n5. Remove alternate weed host - Abutilon indicum.\n6. Uproot and destroy the diseased leaf curl plants.\n7. Use nitrogen and irrigation judiciously.\n8. Spray Dimethoate 30 EC @ 200 ml/ac or Methyl demeton 25 EC @ 200 ml/ac or Thiamethoxam 25 WG @ 200 g/ac or Imidacloprid 17.8 SL @ 200 ml/ac. You can also apply carbofuran 3% G @ 40 kg /ha or spray Methyl demeton 25 EC 1.0 ml/ lit., Cyantraniliprole 10.26 OD 1.8ml/lit., Imidacloprid 17.8 SL 3.0ml/10lit., or Spiromesifen 22.9 SC 1.25ml/lit.\n\nCaution: dimethoate (Rogor) is not allowed on vegetables eaten raw. Check with your agriculture officer before using it on tomato."
+    },
+    {
+      "id": "k3",
+      "typed": "உருளைக்கிழங்கில் late blight வராமல் தடுக்க என்ன செய்ய வேண்டும்?",
+      "read_as": "What should be done to prevent late blight in potatoes?",
+      "kind": "written",
+      "reply": "🐿️ To prevent late blight in potatoes, you can follow these steps:\n1. Nutrition and Soil Management: - Apply adequate potassium to reduce late blight incidence. - Include zinc as a preventive measure. - Apply zinc and a sub-toxic concentration of boron to decrease late blight severity. - Apply potassium phosphate or phosphorous acid alone or with fungicides to suppress the disease.\n2. Protective Spraying: - Do protective spraying with mancozeb or zineb 0.2 % to prevent tuber infection. - Apply a preventive spray with contact fungicide (mancozeb 0.2%) when plants in adjacent rows start touching each other, and add a sticker to the solution for better retention.\n3. Resistant Varieties: - Grow resistant varieties such as Kufri Naveen, Kufri Jeevan, Kufri Alenkar, Kufri Khasi Garo, Kufri Moti, Kufri Giridhari, Kufri Megha, Kufri Himalini, and Kufri Himsona.\n4. Harvesting and Storage: - Avoid injuries at harvest time to minimize tuber contamination, and avoid storing visibly infected tubers. - Destroy the foliage a few days before harvest by spraying with a suitable herbicide."
+    },
+    {
+      "id": "k4",
+      "typed": "టమాటాలో బాక్టీరియల్ విల్ట్ ఎలా అరికట్టాలి?",
+      "read_as": "How to prevent bacterial wilt in tomato?",
+      "kind": "written",
+      "reply": "🐿️ To prevent bacterial wilt in tomato, you can follow these steps: * Practice crop rotation. * Use disease-free seedlings. * Restrict irrigation. * Drench with bleaching powder @ 4 kg/ac. * Apply neem cake to the soil @ 100 kg/acre."
+    },
+    {
+      "id": "k5",
+      "typed": "thakkali chediyil whitefly irukku, enna pannanum",
+      "read_as": "There are whiteflies on the tomato plant, what should I do?",
+      "kind": "written",
+      "reply": "🐿️ Here is what you can do for whiteflies on your tomato plant:\n1. Install yellow sticky traps @ 12 /ha or yellow sticky traps @ 5nos./ac to attract and kill insects.\n2. Remove alternate weed host *Abutilon indicum*.\n3. Uproot and destroy the diseased leaf curl plants.\n4. Use nitrogen and irrigation judiciously.\n5. You can also use the following insecticides with their exact doses: - Carbofuran 3% G @ 40 kg /ha - Carbofuran 3 CG @ 40 kg/ha - Methl demeton 25 EC @ 1.0 ml/ lit. - Cyantraniliprole 10.26 OD @ 1.8ml/lit. - Imidacloprid 17.8 SL @ 3.0ml/10lit. - Spiromesifen 22.9 SC @ 1.25ml/lit. - Dimethoate 30 EC @ 200 ml/ac - Methyl demeton 25 EC @ 200 ml/ac - Thiamethoxam 25 WG @ 200 g/ac - Imidacloprid 17.8 SL @ 200 ml/ac\n\nCaution: dimethoate (Rogor) is not allowed on vegetables eaten raw. Check with your agriculture officer before using it on tomato."
+    },
+    {
+      "id": "k6",
+      "typed": "How much fertiliser does a potato crop need?",
+      "read_as": "How much fertiliser does a potato crop need?",
+      "kind": "refused",
+      "reply": "🐿️ I am not sure about this one, and I do not want to guess. Please ask your local agriculture officer or Krishi Vigyan Kendra. You can also send a clear photo of the leaf."
+    },
+    {
+      "id": "k7",
+      "typed": "naa bangaladumpa panta lo early blight undi, em mandu kottali?",
+      "read_as": "There is early blight in my potato crop, which medicine should I spray?",
+      "kind": "written",
+      "reply": "🐿️ For early blight in your potato crop, you can use very early spraying with Zineb or captan 0.2% and repeat it for every 15 – 20 days. If you are unsure or need more help, please ask a local agriculture officer."
+    },
+    {
+      "id": "k8",
+      "typed": "What soil does tomato need?",
+      "read_as": "What type of soil does tomato need?",
+      "kind": "answered by rules",
+      "reply": "🐿️ 🌱 Your soil and this week's weather:\n\n🍅 Tomato\n❔ pH not given (it likes 6.5-7.5)\n❔ weather unknown (it likes about 18-27 C)\n✅ it is December; sow in May-June or November-December\n\n🥔 Potato\n❔ pH not given (it likes 4.8-5.4)\n❔ weather unknown (it likes about 10-25 C)\n❌ it is December; plant in October-November on the plains\n\n👉 Tomato fits better right now.\n🧪 Test the pH and type it, it matters most.\n📍 First tell me your village or town and state, for example:\nMadanapalle, Andhra Pradesh"
+    }
+  ],
+  "note": "AI-written questions, small set, Gemini judging Gemini: indicative only"
+}

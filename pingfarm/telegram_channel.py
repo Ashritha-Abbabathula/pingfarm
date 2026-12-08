@@ -13,6 +13,7 @@ import os
 import re
 import threading
 from contextlib import contextmanager
+from pathlib import Path
 
 import httpx
 
@@ -20,6 +21,7 @@ from .whatsapp import Incoming
 
 API = "https://api.telegram.org"
 MAX_BODY = 4000  # Telegram allows 4096 characters per message
+STICKERS = Path(__file__).resolve().parent / "static" / "mascot"
 log = logging.getLogger("uvicorn.error")
 
 # httpx logs every request address at INFO level, and Telegram's address contains the bot token.
@@ -73,18 +75,40 @@ class TelegramClient:
         self.token = token or os.environ.get("TELEGRAM_BOT_TOKEN")
         self.dry_run = dry_run if dry_run is not None else not self.token
         self.sent: list[tuple[str, str]] = []
+        self.keyboards: list[list] = []      # the buttons sent with each of those messages
+        self.stickers: list[str] = []
 
     def _url(self, method: str) -> str:
         return f"{API}/bot{self.token}/{method}"
 
-    def send_text(self, to: str, body: str):
+    def send_text(self, to: str, body: str, buttons: list[list[str]] | None = None):
+        """`buttons` become big tap-to-answer keys under the typing box; an empty list removes them."""
         self.sent.append((to, body))
+        self.keyboards.append(buttons)
         if self.dry_run:
             return
-        for i in range(0, len(body), MAX_BODY) or [0]:
-            httpx.post(self._url("sendMessage"),
-                       json={"chat_id": to, "text": body[i:i + MAX_BODY], "disable_web_page_preview": True},  # no big link cards
-                       timeout=20).raise_for_status()
+        parts = range(0, len(body), MAX_BODY) or [0]
+        for i in parts:
+            message = {"chat_id": to, "text": body[i:i + MAX_BODY], "disable_web_page_preview": True}  # no big link cards
+            if buttons is not None and i == parts[-1]:
+                message["reply_markup"] = ({"keyboard": [[{"text": label} for label in row] for row in buttons],
+                                            "resize_keyboard": True, "is_persistent": True}
+                                           if buttons else {"remove_keyboard": True})
+            httpx.post(self._url("sendMessage"), json=message, timeout=20).raise_for_status()
+
+    def send_sticker(self, to: str, mood: str):
+        """A picture of Chitti. Never worth failing a reply over."""
+        path = STICKERS / f"{mood}.webp"
+        if not path.exists():
+            return
+        self.stickers.append(mood)
+        if self.dry_run:
+            return
+        try:
+            httpx.post(self._url("sendSticker"), data={"chat_id": to},
+                       files={"sticker": (path.name, path.read_bytes(), "image/webp")}, timeout=20).raise_for_status()
+        except Exception as e:
+            log.warning("sticker not sent: %s", type(e).__name__)  # not the message: it holds the token
 
     @contextmanager
     def typing_while(self, to: str):

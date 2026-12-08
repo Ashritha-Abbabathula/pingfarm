@@ -1,0 +1,47 @@
+{
+  "target": "change in top-7cm soil moisture over 3 days (m3/m3)",
+  "train_rows": 26256,
+  "places_trained": 12,
+  "places_held_out": [
+    "Siddipet",
+    "Dindigul",
+    "Indore"
+  ],
+  "features": [
+    "moisture_today",
+    "humidity_today",
+    "temp_today",
+    "rain_past_3d",
+    "rain_day_1",
+    "rain_next_3d",
+    "temp_next_3d",
+    "humidity_next_3d",
+    "wind_next_3d",
+    "evaporation_next_3d",
+    "season_sin",
+    "season_cos"
+  ],
+  "note": "labels are Open-Meteo re-analysis, not field sensors; weather after 'today' is the real weather, so errors with a forecast will be larger",
+  "tests": {
+    "later_years_2024_2025": {
+      "rows": 8736,
+      "mae_model": 0.02,
+      "mae_linear_regression": 0.0277,
+      "mae_no_change": 0.0341,
+      "within_0.03_model": 0.779,
+      "dry_in_3_days_right_model": 0.936,
+      "dry_in_3_days_right_no_change": 0.907
+    },
+    "places_never_seen": {
+      "rows": 8748,
+      "mae_model": 0.016,
+      "mae_linear_regression": 0.0241,
+      "mae_no_change": 0.0284,
+      "within_0.03_model": 0.845,
+      "dry_in_3_days_right_model": 0.949,
+      "dry_in_3_days_right_no_change": 0.909
+    }
+  },
+  "dry_below": 0.196,
+  "wet_above": 0.299
+}

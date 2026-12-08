@@ -21,6 +21,42 @@ Scope: **tomato and potato** (diseases, pests, cultivation); questions in **Engl
    spray timing -> weather forecast                 price -> mandi API      "not sure" if nothing relevant
 ```
 
+## The village computer-centre mode (the default)
+
+For farmers without their own smartphone: they come to the village computer centre, test their soil with a kit, and
+talk to **Chitti**, a palm squirrel, in a Telegram chat on the shared computer. A visit starts with **▶️ Start** and ends
+with **⏹️ End**. Each farmer has their own profile, language and history.
+
+| The farmer | What happens | How |
+|---|---|---|
+| types kit readings (pH, moisture, humidity, temperature, N P K) | tomato or potato, with a tick or cross for each reason | published pH, temperature and season ranges (`kiosk/soil.py`) |
+| asks about water | rain, wind, and soil moisture three days ahead | a small trained model (`tools/moisture.py`) |
+| asks about a sick or slow plant | cited answer from the documents, plus the weather | retrieval, topic gate, dose guard, banned-product check |
+| sends a leaf photo | two opinions; if they disagree the bot will not guess | our MobileNet model and Gemini |
+| wants to sell | sale minus return transport for each market | mandi data, or prices the farmer types; never an invented price |
+| writes Telugu, Tamil, Hindi or English, also in English letters | understood with the chat history, answered the same way | Gemini, with code checks (`kiosk/brain.py`) |
+
+The conversation is a LangGraph graph (`kiosk/flow.py`). Code, not the model, checks that every number taken from a
+message was really typed, and that a translation keeps the same numbers, product names, ticks and crosses; otherwise the
+English text is sent. `PINGFARM_MODE=classic` switches back to the earlier question-and-answer bot.
+
+**Soil moisture model** (`scripts/train_soil_model.py`, mean error in m3/m3, 3 days ahead, trained on 26,256 days from
+Open-Meteo's archive for 12 places in India):
+
+| Test on data it never saw | Model | Linear regression | "No change" |
+|---|---|---|---|
+| later years, 2024-2025 | 0.020 | 0.028 | 0.034 |
+| three places never trained on | 0.016 | 0.024 | 0.028 |
+
+**Where it fails:** against real probes in an irrigated tomato field in Italy (213 windows, Belli et al., Mendeley Data
+10.17632/35wh56287y.2, CC BY 4.0) it does **not** beat "no change" (0.036 against 0.028). The archive is a weather
+re-analysis, not sensors; it knows nothing of irrigation; and those probes sat at 20 cm. So the bot says the figure shows
+only what the weather does to the top soil. Weather data by Open-Meteo.com (CC BY 4.0).
+
+**Language and answers (small, AI-written test sets, not checked by a native speaker):** Gemini read language, spelling
+style and intent correctly for 24 of 24 messages and resolved 2 of 2 follow-ups (the offline rules: 21, 21, 22 and 0 of
+2). RAGAS on 6 answers through the whole flow: faithfulness 0.93, relevancy 0.97 (`results/kiosk_ragas.json`).
+
 ## Results (honest numbers, small test sets)
 
 **Retrieval** (39 starter questions = 13 topics x 3 languages; the Hindi and Telugu wording is machine-drafted)
@@ -166,6 +202,14 @@ uvicorn pingfarm.app:app --reload           # chat page at http://127.0.0.1:8000
 ```
 
 ## Known limits
+
+- Kiosk mode: Telugu, Tamil and Hindi wording is machine-written; a native speaker should check it. When a translation
+  fails a check, that reply arrives in English.
+- Kiosk mode: one reply can take 5 to 40 seconds on Gemini's free tier, and the free daily limit is small.
+- Kiosk mode: the government price service often timed out in testing, so selling usually needs prices typed by the farmer.
+  Distances are straight lines, so real transport costs more.
+- Kiosk mode: crop choice covers tomato and potato only. N, P and K readings are recorded but not turned into a dose.
+- Kiosk mode: no proactive alerts, and the web chat page does not draw the buttons (use Telegram).
 - Small test sets: 39 text questions (machine-drafted Hindi/Telugu; check the wording with a native speaker), 153 real
   questions (English only, operator summaries) and 85 field photos.
 - The knowledge base has 41 documents but only 6 are Hindi or Telugu. Starter-set Hindi/Telugu retrieval fell after
