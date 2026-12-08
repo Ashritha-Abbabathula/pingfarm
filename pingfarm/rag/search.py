@@ -1,7 +1,7 @@
 """Finding the right chunks for a question.
 
 Three retrievers, one interface:
-  dense  : meaning-based search with embeddings + FAISS
+  dense  : meaning-based search with embeddings + FAISS (see vector_index.py)
   bm25   : keyword search (works only when query and passage share words)
   hybrid : both, merged with Reciprocal Rank Fusion (RRF)
 and an optional cross-encoder reranker that re-scores the top candidates.
@@ -9,12 +9,12 @@ and an optional cross-encoder reranker that re-scores the top candidates.
 import re
 from dataclasses import dataclass
 
-import faiss
 import numpy as np
 from rank_bm25 import BM25Okapi
 
 from .documents import Chunk
 from .embed import Embedder
+from .vector_index import make_index
 
 RERANK_MODEL = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
 
@@ -57,7 +57,7 @@ class Retriever:
         self.chunks = chunks
         self.embedder = embedder
         vectors = embedder.embed_passages([c.text for c in chunks])
-        self.index = faiss.IndexFlatIP(vectors.shape[1])  # exact inner-product search
+        self.index = make_index(vectors.shape[1])  # exact inner-product search (FAISS)
         self.index.add(vectors)
         self.bm25 = BM25Okapi([_tokens(c.text) for c in chunks])
         self.langs = [script_language(c.text) for c in chunks]
