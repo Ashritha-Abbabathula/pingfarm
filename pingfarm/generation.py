@@ -188,6 +188,42 @@ class GeminiAnswerer:
         return Answer(safe, sources_from(hits), triggered)
 
 
+class GroqAnswerer:
+    """Same job again with OpenAI's open-weight GPT-OSS model, hosted by Groq (free tier, OpenAI-style API)."""
+
+    URL = "https://api.groq.com/openai/v1/chat/completions"
+
+    def __init__(self, model: str | None = None, client=None, max_tokens: int = 1500, rate_limit_waits: int = 0, sleep=time.sleep):
+        import httpx
+
+        self.client = client or httpx.Client(timeout=30)
+        self.model = model or os.environ.get("PINGFARM_GROQ_MODEL", "openai/gpt-oss-120b")
+        self.max_tokens = max_tokens
+        self.rate_limit_waits, self.sleep = rate_limit_waits, sleep  # a batch run can wait out the free-tier limit
+
+    def answer(self, question: str, hits: list[Hit], context: str = "") -> Answer:
+        passages = "\n\n".join(f"[{i}] {' '.join(h.chunk.text.split())}" for i, h in enumerate(hits, 1))
+        user = f"Passages:\n{passages}\n\n"
+        if context:
+            user += f"Extra facts (weather/prices):\n{context}\n\n"
+        user += f"Farmer's question: {question}"
+        body = {"model": self.model, "max_completion_tokens": self.max_tokens, "reasoning_effort": "low", "temperature": 0,
+                "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]}
+        headers = {"Authorization": f"Bearer {os.environ.get('GROQ_API_KEY', '')}"}
+        for attempt in range(self.rate_limit_waits + 1):
+            resp = self.client.post(self.URL, headers=headers, json=body)
+            if resp.status_code != 429 or attempt == self.rate_limit_waits:
+                break
+            self.sleep(min(float(resp.headers.get("retry-after", 20)), 60))
+        resp.raise_for_status()
+        text = resp.json()["choices"][0]["message"].get("content") or ""
+        if not text.strip():
+            raise RuntimeError("the model returned no text")
+        text = re.sub(r"【(\d+)[^】]*】", r"[\1]", text)  # GPT-OSS sometimes writes citations as 【1】
+        safe, triggered = dose_guard(text, [h.chunk.text for h in hits] + [context])
+        return Answer(safe, sources_from(hits), triggered)
+
+
 def _worth_retrying(exc: Exception) -> bool:
     """Timeouts and overloaded/rate-limited servers are temporary; a wrong key or a bad request is not."""
     status = getattr(getattr(exc, "response", None), "status_code", None) or getattr(exc, "status_code", None)

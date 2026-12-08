@@ -13,6 +13,7 @@ Every checked reply is saved with its passages to results/answer_eval_runs.jsonl
 
     python -m pingfarm.evalkit.answer_eval                 # all questions
     python -m pingfarm.evalkit.answer_eval --limit 8       # quick try
+    python -m pingfarm.evalkit.answer_eval --answerer gpt-oss   # OpenAI GPT-OSS through Groq (needs GROQ_API_KEY)
 """
 import argparse
 import csv
@@ -168,6 +169,14 @@ def make_answerer(kind: str):
         from pingfarm.generation import ResilientAnswerer
 
         return ResilientAnswerer(LangChainAnswerer())  # same outage fallback as the hand-built answerer
+    if kind == "gpt-oss":
+        import os
+
+        from pingfarm.generation import GroqAnswerer, ResilientAnswerer
+
+        if not os.environ.get("GROQ_API_KEY"):
+            raise SystemExit("GROQ_API_KEY is not set: add it to the .env file in the project folder")
+        return ResilientAnswerer(GroqAnswerer(rate_limit_waits=8))
     return default_answerer()
 
 
@@ -236,7 +245,7 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--sleep", type=float, default=3.0, help="seconds between model calls (free-tier rate limit)")
     ap.add_argument("--only", choices=["answerable", "abstain", "dose_bait"], default=None)
-    ap.add_argument("--answerer", choices=["default", "langchain"], default="default")
+    ap.add_argument("--answerer", choices=["default", "langchain", "gpt-oss"], default="default")
     ap.add_argument("--rescore", action="store_true", help="recompute the summary from the saved run (no model calls)")
     args = ap.parse_args()
     tag = "" if args.answerer == "default" else args.answerer
