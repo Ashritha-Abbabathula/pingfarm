@@ -51,6 +51,15 @@ Keyword (BM25) search scores near 0 on Hindi and Telugu (no shared words). Hybri
 One starter question moves Hit@k by 2.6 points (7.7 within one language): treat differences as directional.
 Full table: `results/retrieval_experiments.csv`.
 
+**Crop filter** (D49; searched the way the app searches, which adds the crop word to the query, so the "before" row can differ from the tables above):
+
+| | 39 starter: Hit@3 / Hit@1 | 153 real: Hit@3 / Hit@1 |
+|---|---|---|
+| Before | 0.82 / 0.44 | 0.75 / 0.60 |
+| Other crop's pages left out | 0.82 / 0.56 | 0.78 / 0.63 |
+
+One question each way changed on the starter set (English up, Telugu down), so treat these as small gains.
+
 **Leaf-photo classifier** (MobileNetV3-small, 10 tomato/potato classes, trained on a CPU)
 
 | Trained on | Lab-photo test (n=1425) | Field-photo test (n=85) |
