@@ -141,7 +141,7 @@ python -m venv <somewhere>/pingfarm-venv   # then activate it
 pip install -r requirements.txt
 python scripts/fetch_corpus.py              # downloads the source documents
 python scripts/build_starter_questions.py   # writes data/eval/questions.jsonl
-python -m pytest -q tests                   # 129 tests (about 3 minutes)
+python -m pytest -q tests                   # 161 tests, 1 skips if FAISS cannot load (about 3 minutes)
 python -m pingfarm.evalkit.run_eval         # every retrieval experiment (--quick skips the reranker)
 python scripts/build_answer_questions.py    # writes data/eval/answer_questions.jsonl (61 questions)
 python -m pingfarm.evalkit.answer_eval      # runs the real agent on them (needs GEMINI_API_KEY); --answerer langchain for the LangChain version
