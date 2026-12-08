@@ -24,7 +24,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from pydantic import BaseModel
 
 from .agent import Agent
-from .generation import default_answerer
+from .generation import choose_answerer
 from .privacy import privacy_html
 from .rag.chunking import chunk_all
 from .rag.documents import load_documents
@@ -45,13 +45,22 @@ load_dotenv(ROOT / ".env", override=False)
 
 def build_agent(state: State | None = None, answerer=None, classifier=None) -> Agent:
     """Wire everything together. Config from our experiments: fixed-200 chunks + header, dense search + reranker
-    (hit@3 0.77 on the starter set). The abstain threshold was calibrated on this same retriever."""
+    (hit@3 0.77 on the starter set). The abstain threshold was calibrated on this same retriever.
+
+    Two optional switches (environment or .env); both keep the same retrieval, gate and dose guard:
+      PINGFARM_ENGINE=langgraph     run the steps as a LangGraph state graph (graph_agent.py)
+      PINGFARM_ANSWERER=langchain   write the answer with the LangChain chain (langchain_pipeline.py)"""
     docs = load_documents()
     chunks = chunk_all(docs, "fixed", header=True, size=200, overlap=40)
     embedder = Embedder()
     retriever = Retriever(chunks, embedder)
-    return Agent(retriever, answerer or default_answerer(), embedder, state or State(ROOT / "data" / "pingfarm.sqlite"),
-                 classifier=classifier, rerank=True)
+    engine = Agent
+    if os.environ.get("PINGFARM_ENGINE", "").strip().lower() == "langgraph":
+        from .graph_agent import GraphAgent
+
+        engine = GraphAgent
+    return engine(retriever, answerer or choose_answerer(), embedder, state or State(ROOT / "data" / "pingfarm.sqlite"),
+                  classifier=classifier, rerank=True)
 
 
 def _load_classifier():
@@ -113,6 +122,7 @@ def create_app(agent: Agent | None = None, wa: WhatsAppClient | None = None, twi
     def health():
         a = app.state.agent
         return {"ok": True, "agent_loaded": a is not None,
+                "engine": type(a).__name__ if a else None,
                 "photo_diagnosis": bool(a and a.classifier),
                 "llm": (getattr(a.answerer, "label", None) or type(a.answerer).__name__) if a else None,
                 "whatsapp_dry_run": app.state.wa.dry_run,

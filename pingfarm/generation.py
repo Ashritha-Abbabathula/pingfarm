@@ -82,7 +82,9 @@ def dose_guard(answer: str, passages: list[str]) -> tuple[str, bool]:
     """Remove any sentence that states a dose not present in the passages.
 
     Returns (safe_answer, triggered). If every sentence is removed, returns the refusal message.
-    Known limit: it recognises Latin digits and common units only (not Devanagari or Telugu numerals).
+    Hindi and Telugu numerals are translated to 0-9 first.
+    Known limits: it knows only the units listed above, and it checks that an amount appears SOMEWHERE in the
+    passages, not that it belongs to the same chemical or crop.
     """
     allowed = set()
     for p in passages:
@@ -267,3 +269,13 @@ def default_answerer():
     if os.environ.get("ANTHROPIC_API_KEY"):
         return ResilientAnswerer(ClaudeAnswerer())
     return ExtractiveAnswerer()
+
+
+def choose_answerer():
+    """default_answerer(), unless PINGFARM_ANSWERER=langchain asks for the LangChain version (needs the Gemini key).
+    It is wrapped the same way, so an outage still falls back to quoting the sources."""
+    if os.environ.get("PINGFARM_ANSWERER", "").strip().lower() == "langchain" and os.environ.get("GEMINI_API_KEY"):
+        from .langchain_pipeline import LangChainAnswerer
+
+        return ResilientAnswerer(LangChainAnswerer())
+    return default_answerer()

@@ -165,6 +165,19 @@ Use a **system user token** instead (it lasted 60 days when we made it on 2026-1
 Check it any time: `GET https://graph.facebook.com/v25.0/debug_token?input_token=<token>&access_token=<app id>|<app secret>`
 shows `is_valid` and `expires_at`. Renew about a week before it runs out.
 
+## Optional switches and tracing one question
+
+In `.env` or the shell before starting the app (both keep the same search, topic gate and dose guard):
+
+- `PINGFARM_ENGINE=langgraph` runs the steps as a LangGraph graph.
+- `PINGFARM_ANSWERER=langchain` writes replies with the LangChain chain (needs the Gemini key).
+
+`/health` shows which engine and writer are loaded. To watch one question go through every stage:
+
+```
+python scripts/trace_question.py "How do I control leaf curl virus in tomato?"
+```
+
 ## Troubleshooting
 - **Webhook verification fails:** the app is not running, the tunnel address changed (free tunnels change on restart), or the verify token differs by one character.
 - **No reply on WhatsApp:** check you added your phone as a recipient, the token has not expired (24 h), and the terminal running `uvicorn` for errors.

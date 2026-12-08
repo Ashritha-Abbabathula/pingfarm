@@ -7,7 +7,7 @@ Scope: **tomato and potato** (diseases, pests, cultivation); questions in **Engl
 
 > Status (version 2): retrieval, evaluation on real farmer questions, leaf-photo classifier, learned topic gate
 > and intent router, farmer profile, weather-risk outlook, soil/weather fit, nearby markets, opt-in alerts, agent,
-> safety guard and the web service are built and tested (129 tests passing). **Live on a real phone through a
+> safety guard and the web service are built and tested (see the test count under Run it). **Live on a real phone through a
 > Telegram bot** (2026-11-13), with Gemini writing the replies. WhatsApp (Meta Cloud API and Twilio sandbox) is built
 > and tested but did not reach a phone: Meta needs business verification and Twilio's sandbox webhook setting was
 > unreachable for this account.
@@ -112,6 +112,7 @@ What this shows, and what it does not:
 | Answer-level evaluation: 61 questions, citation / refusal / dose checks, then RAGAS and an NLI model | `pingfarm/evalkit/answer_eval.py`, `pingfarm/evalkit/ragas_eval.py`, `scripts/build_answer_questions.py` |
 | The same agent as a LangGraph state graph (identical replies, tested) | `pingfarm/graph_agent.py`, [docs/agent_graph.md](docs/agent_graph.md) |
 | The answer pipeline in LangChain (retriever, prompt, structured output, chain) | `pingfarm/langchain_pipeline.py` |
+| Switches for both in the running app, and a step-by-step trace of one question | `PINGFARM_ENGINE`, `PINGFARM_ANSWERER`, `scripts/trace_question.py` |
 | Leaf classifier and "not sure" | `pingfarm/vision/`, `scripts/train_classifier.py`, `scripts/recalibrate_tau.py` |
 | Agent, intent detection, abstaining | `pingfarm/agent.py`, `scripts/calibrate_abstain.py` |
 | Answer writers and pesticide-dose safety guard | `pingfarm/generation.py` |
@@ -141,7 +142,7 @@ python -m venv <somewhere>/pingfarm-venv   # then activate it
 pip install -r requirements.txt
 python scripts/fetch_corpus.py              # downloads the source documents
 python scripts/build_starter_questions.py   # writes data/eval/questions.jsonl
-python -m pytest -q tests                   # 161 tests, 1 skips if FAISS cannot load (about 3 minutes)
+python -m pytest -q tests                   # 165 tests, 1 skips if FAISS cannot load (about 3 minutes)
 python -m pingfarm.evalkit.run_eval         # every retrieval experiment (--quick skips the reranker)
 python scripts/build_answer_questions.py    # writes data/eval/answer_questions.jsonl (61 questions)
 python -m pingfarm.evalkit.answer_eval      # runs the real agent on them (needs GEMINI_API_KEY); --answerer langchain for the LangChain version
