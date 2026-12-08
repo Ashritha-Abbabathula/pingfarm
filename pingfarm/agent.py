@@ -22,6 +22,7 @@ from pathlib import Path
 from .intents import IntentClassifier, IntentDetector
 from .rag.embed import Embedder
 from .rag.search import Retriever
+from .redact import mask
 from .scope import keeps_route
 from . import profile as profile_tool
 from .state import State
@@ -247,6 +248,7 @@ class Agent:
         t.user = self.state.get_user(user_id)
 
     def step_route(self, t: Turn) -> None:
+        t.text = mask(t.text)  # phone numbers and ID numbers never reach the history or the language model
         t.intent = self.detect_intent(t.text)
         t.trace.append(f"intent: {t.intent}; crop: {t.crop}")
         self.state.add_history(t.user_id, "user", t.text)

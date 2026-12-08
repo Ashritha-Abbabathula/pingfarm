@@ -131,6 +131,7 @@ What this shows, and what it does not:
   Limit: the guard trusts what the retrieved sources say, so an amount written inside a poisoned source would pass; the defence is a fixed public corpus (`tests/test_guardrails.py` records this).
 - Always show the source; say "not sure" and point to a local agriculture officer when unsure.
 - A diagnosis from a photo is never the answer: it only becomes a query to the cited documents.
+- Emails, phone, Aadhaar and PAN numbers are masked before a message is saved or sent to the model (`pingfarm/redact.py`). Names and addresses are not detected.
 - The corpus is not redistributed: only the source list is committed.
 
 ## Run it

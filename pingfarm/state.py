@@ -9,6 +9,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from .redact import mask
+
 
 @dataclass
 class UserProfile:
@@ -101,7 +103,7 @@ class State:
 
     def add_history(self, user_id: str, role: str, text: str):
         self.db.execute("INSERT INTO history(user_id, role, text, ts) VALUES (?,?,?,?)",
-                        (user_id, role, text, time.time()))
+                        (user_id, role, mask(text), time.time()))
         self.db.commit()
 
     def recent_history(self, user_id: str, n: int = 6) -> list[tuple[str, str]]:
