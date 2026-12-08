@@ -85,11 +85,15 @@ def main():
         print("  -> NOT SURE: the bot refuses here and never calls the language model.")
         return
 
-    title(7, "Answer writer, then the dose guard")
+    title(7, "Answer writer, then the dose guard and the banned-product check")
     ans = agent.answerer.answer(text, hits)
     print(f"  writer: {getattr(agent.answerer, 'label', type(agent.answerer).__name__)}")
     print(f"  dose guard removed something: {ans.guard_triggered}\n")
-    print(ans.text)
+    from pingfarm.banned import screen
+
+    final, removed = screen(ans.text, only)
+    print(f"  banned-product check removed: {', '.join(removed) or 'nothing'}\n")
+    print(final)
     print("\nSources:", "; ".join(s["title"] for s in ans.sources))
 
 

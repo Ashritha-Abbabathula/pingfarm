@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import banned
 from .intents import IntentClassifier, IntentDetector
 from .rag.embed import Embedder
 from .rag.search import Retriever
@@ -150,6 +151,15 @@ class Agent:
         trace.append(f"retrieved {len(hits)} passages; closest similarity {sim:.3f} (abstain below {self.abstain_threshold:.3f})")
         return hits, sim
 
+    @staticmethod
+    def _checked(ans, crop: str | None) -> tuple[str, list[str]]:
+        """Last check on any written answer: no product that is not allowed (banned.py). Returns (text, trace notes)."""
+        text, removed = banned.screen(ans.text, crop)
+        notes = ["dose guard removed text"] if ans.guard_triggered else []
+        if removed:
+            notes.append("removed advice on: " + ", ".join(removed))
+        return text, notes
+
     # ---------------------------------------------------------------- main entry point
     def handle(self, user_id: str, text: str | None = None, image: bytes | None = None,
                location: tuple[float, float] | None = None) -> Reply:
@@ -200,9 +210,10 @@ class Agent:
             return
         hits, sim = self._rag(query, t.trace, crop=label.split("__")[0])
         ans = self.answerer.answer(query, hits, context=f"The photo looks like: {label.replace('__', ' ').replace('_', ' ')} (confidence {prob:.0%}).")
+        text, notes = self._checked(ans, label.split("__")[0])
         self.state.add_history(t.user_id, "user", "[photo]")
-        self.state.add_history(t.user_id, "bot", ans.text)
-        t.reply = Reply(ans.text, ans.sources, trace=t.trace + (["dose guard removed text"] if ans.guard_triggered else []))
+        self.state.add_history(t.user_id, "bot", text)
+        t.reply = Reply(text, ans.sources, trace=t.trace + notes)
 
     def step_profile(self, t: Turn) -> None:
         """Place names, soil, planting date and alert commands: things the farmer tells us about themselves."""
@@ -258,6 +269,12 @@ class Agent:
 
     def step_route(self, t: Turn) -> None:
         t.text = mask(t.text)  # phone numbers and ID numbers never reach the history or the language model
+        warning = banned.warning_for(t.text)  # "can I spray endosulfan?" gets a clear no, whatever else it asks
+        if warning:
+            self.state.add_history(t.user_id, "user", t.text)
+            self.state.add_history(t.user_id, "bot", warning)
+            t.reply = Reply(warning, trace=t.trace + ["asked about a product that is not allowed"])
+            return
         t.intent = self.detect_intent(t.text)
         t.trace.append(f"intent: {t.intent}; crop: {t.crop}")
         self.state.add_history(t.user_id, "user", t.text)
@@ -342,8 +359,9 @@ class Agent:
             t.reply = Reply(ABSTAIN_TEXT, abstained=True, trace=trace)
             return
         ans = self.answerer.answer(text, hits)
-        self.state.add_history(t.user_id, "bot", ans.text)
-        t.reply = Reply(ans.text, ans.sources, trace=trace + (["dose guard removed text"] if ans.guard_triggered else []))
+        reply, notes = self._checked(ans, search_crop(text, crop))
+        self.state.add_history(t.user_id, "bot", reply)
+        t.reply = Reply(reply, ans.sources, trace=trace + notes)
 
 
 def _load_threshold(path: Path | None) -> float:

@@ -131,6 +131,7 @@ What this shows, and what it does not:
 - Never state a pesticide dose that the retrieved sources do not give **for that product** (`dose_guard` and `dose_pairs.py`; also Hindi/Telugu numerals and unit words, and medicine units: mg, mcg, IU, tablets, drops).
   Checked by giving every dose in the documents to a different product from the same page: 882 of 882 swapped sentences removed (the old check removed 0), all 324 correct ones kept, and no change to 74 saved model answers. The attack uses names the guard knows, so unknown names and spellings are not covered by that number.
   Limit: the guard trusts what the retrieved sources say, so an amount written inside a poisoned source would pass; the defence is a fixed public corpus (`tests/test_guardrails.py` records this).
+- Never pass on advice to use a banned pesticide (`banned.py`), even when a source page gives it: 8 blocked products are recommended on 11 of the 41 pages. The list is from [APEDA](https://farmerconnect.apeda.gov.in/Home/BannedPesticides) and [Wikipedia](https://en.wikipedia.org/wiki/List_of_banned_and_restricted_pesticides_in_India), read 9 December 2026; it needs re-checking before real use.
 - Always show the source; say "not sure" and point to a local agriculture officer when unsure.
 - A diagnosis from a photo is never the answer: it only becomes a query to the cited documents.
 - Emails, phone, Aadhaar and PAN numbers are masked before a message is saved or sent to the model (`pingfarm/redact.py`). Names and addresses are not detected.
@@ -143,7 +144,7 @@ python -m venv <somewhere>/pingfarm-venv   # then activate it
 pip install -r requirements.txt
 python scripts/fetch_corpus.py              # downloads the source documents
 python scripts/build_starter_questions.py   # writes data/eval/questions.jsonl
-python -m pytest -q tests                   # 185 tests, 1 skips if FAISS cannot load (about 3 minutes)
+python -m pytest -q tests                   # 201 tests, 1 skips if FAISS cannot load (about 4 minutes)
 python -m pingfarm.evalkit.run_eval         # every retrieval experiment (--quick skips the reranker)
 python scripts/build_answer_questions.py    # writes data/eval/answer_questions.jsonl (61 questions)
 python -m pingfarm.evalkit.answer_eval      # runs the real agent on them (needs GEMINI_API_KEY); --answerer langchain for the LangChain version
@@ -175,7 +176,7 @@ uvicorn pingfarm.app:app --reload           # chat page at http://127.0.0.1:8000
   live prices are unconfirmed (the server answers instantly without a key, so it is the query backend, not the network).
   Google's Gemini service was overloaded or slow for a few hours before that (503 and timeouts), which is why the
   app retries once and then quotes the sources. WhatsApp alert templates still need Meta's approval.
-- **Some source pages recommend pesticides that are no longer allowed** (the Telugu tomato page names endosulfan, banned in India, and monocrotophos, not allowed on vegetables). Nothing in the code blocks them yet.
+- **Some source pages are old** and recommend pesticides that are no longer allowed. Replies are screened (`banned.py`), but the pages are unchanged and the list can go out of date.
 - The Hindi/Telugu topic gate is only about as good as the old gate.
 - The WhatsApp webhook rejects every request unless `WHATSAPP_APP_SECRET` is set (it used to accept unsigned requests when
   no secret was set; found while preparing a public tunnel). Local development without a secret needs `PINGFARM_ALLOW_UNSIGNED=1`.
