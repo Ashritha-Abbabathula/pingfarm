@@ -4,31 +4,36 @@ import os
 
 POLICY = """
 <h1>PingFarm privacy policy</h1>
-<p>PingFarm is a free farm advisory assistant for tomato and potato. A farmer sends a question, a leaf photo or a
-place name or location in a chat app (WhatsApp or Telegram) and gets advice taken from public agriculture documents, with the source shown.
+<p>PingFarm is a free farm advisory assistant for tomato and potato. A farmer chats with it in Telegram, often on a
+shared computer at a village centre. It gives advice taken from public agriculture documents and shows the source.
 It is a learning project and not a commercial service.</p>
 
 <h2>What we collect</h2>
 <ul>
-  <li>Your chat account number or ID (WhatsApp number or Telegram ID) and the messages you send to PingFarm (questions, leaf photos, a place name or location pin).</li>
-  <li>Things you choose to tell the assistant: your crop, soil type, planting date, and whether you want weather alerts.</li>
+  <li>The chat ID, the name you type to pick your profile, your language, and your messages and leaf photos.</li>
+  <li>Things you tell the assistant: village or location, crop, soil type, soil test readings, planting date, how much
+  you want to sell and your transport cost.</li>
 </ul>
 
 <h2>Why</h2>
-<p>Only to answer your question and, if you ask for them, to send weather alerts for your crop.
-We do not sell your data, share it for advertising, or use it to identify you in any other way.</p>
+<p>Only to answer you. We do not sell your data or share it for advertising.</p>
 
 <h2>Who else sees it</h2>
-<p>The chat app you use (WhatsApp by Meta, or Telegram) carries the messages. To write a reply, the text of your question and the matching passages from
-public documents may be sent to a language-model service (Google Gemini). Weather forecasts are fetched for a
-location you share. Leaf photos are analysed on our own server.</p>
+<p>Telegram (or WhatsApp) carries the messages. <b>Google Gemini</b> receives your messages with a little of the recent
+chat so it can understand them, the replies so it can translate them (a reply may contain your name), and
+<b>your leaf photos</b> for a second opinion. Phone, email, Aadhaar and PAN numbers typed in a message are hidden first.
+Your village name or location is sent to map and weather services (Open-Meteo, OpenStreetMap).</p>
+
+<h2>On a shared computer</h2>
+<p>Tap <b>End</b> when you finish. Other people using the same chat can see earlier messages on the screen and can
+choose your name, because there is no password. Do not type anything you want to keep private.</p>
 
 <h2>How long we keep it</h2>
 <p>Your profile and message history stay until you delete them.</p>
 
 <h2>Deleting your data</h2>
-<p>Send the message <b>delete my data</b> (or <b>alerts off</b> to stop alerts). Your profile, location and message
-history are removed straight away.</p>
+<p>Open your profile and send <b>delete my data</b>. Your profile, location and message history are removed from our
+database straight away. Messages still visible in Telegram must be cleared in Telegram.</p>
 
 <h2>Advice limits</h2>
 <p>PingFarm gives general information from published sources. It does not replace a local agriculture officer

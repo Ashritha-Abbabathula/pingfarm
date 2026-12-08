@@ -1,5 +1,8 @@
 # Run PingFarm and connect your keys
 
+The default is the **village computer-centre bot** on Telegram (see "The village-centre bot" below). It needs a
+Telegram token and a Gemini key. The earlier bot is `PINGFARM_MODE=classic`; the WhatsApp sections apply to either.
+
 PingFarm works with **no keys** (replies quote the sources, WhatsApp is a dry run). Each key below switches on
 one more capability. You can add them one at a time, in this order.
 

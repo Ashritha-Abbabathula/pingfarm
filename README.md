@@ -1,24 +1,25 @@
 # PingFarm
 
-A farmer asks a crop question in English, Hindi or Telugu, or sends a photo of a sick leaf, and gets
-sourced advice from trusted agriculture documents (ICAR, TNAU, Vikaspedia). WhatsApp-ready FastAPI service.
+A farm helper for farmers who do not own a smartphone. At the village computer centre they chat with **Chitti**, a palm
+squirrel, in Telegram: soil test readings to a crop choice, watering with the coming rain and wind, sick plants and leaf
+photos, and where to sell after paying for transport. In **Telugu, Tamil, Hindi or English**, also typed in English
+letters. Advice comes from public agriculture documents (ICAR, TNAU, Vikaspedia) and shows the source.
 
-Scope: **tomato and potato** (diseases, pests, cultivation); questions in **English, Hindi, Telugu**.
+Scope: **tomato and potato**.
 
-> Status (version 2): retrieval, evaluation on real farmer questions, leaf-photo classifier, learned topic gate
-> and intent router, farmer profile, weather-risk outlook, soil/weather fit, nearby markets, opt-in alerts, agent,
-> safety guard and the web service are built and tested (see the test count under Run it). **Live on a real phone through a
-> Telegram bot** (2026-11-13), with Gemini writing the replies. WhatsApp (Meta Cloud API and Twilio sandbox) is built
-> and tested but did not reach a phone: Meta needs business verification and Twilio's sandbox webhook setting was
-> unreachable for this account.
-> **Not done:** live tests of the Claude answerer, live mandi prices (the data.gov.in server timed out),
-> speech-to-text, and the farmer pilot.
-> See [DECISIONS.md](DECISIONS.md) and [docs/RUN_AND_DEPLOY.md](docs/RUN_AND_DEPLOY.md). What failed along the way, and why: [docs/WHAT_WENT_WRONG.md](docs/WHAT_WENT_WRONG.md).
+> **Status (version 3, 9 December 2026):** built and tested, running as a Telegram bot from a laptop, with Gemini reading,
+> translating and writing. **Not done:** any trial with real farmers, a native speaker's check of the wording, voice notes,
+> live mandi prices (the government server times out), hosting.
+>
+> **How it got here:** [docs/PROGRESSION.md](docs/PROGRESSION.md) (every version, what was tried, what was dropped).
+> Choices: [DECISIONS.md](DECISIONS.md). Failures: [docs/WHAT_WENT_WRONG.md](docs/WHAT_WENT_WRONG.md). Running it:
+> [docs/RUN_AND_DEPLOY.md](docs/RUN_AND_DEPLOY.md).
 
 ```
- text / photo / location -> agent -> intent: advice | spray timing | price
-   photo -> classifier -> disease name -> query     advice -> retrieval (+reranker) -> answer -> dose guard
-   spray timing -> weather forecast                 price -> mandi API      "not sure" if nothing relevant
+ Start -> pick farmer -> message, button or photo
+   -> read (button: no model; otherwise Gemini with the chat history, numbers checked against what was typed)
+   -> soil | water | sell | care (documents) | leaf photo | chat
+   -> safety already applied to the English reply -> translate and check -> buttons and sticker -> End
 ```
 
 ## The village computer-centre mode (the default)
@@ -57,7 +58,9 @@ only what the weather does to the top soil. Weather data by Open-Meteo.com (CC B
 style and intent correctly for 24 of 24 messages and resolved 2 of 2 follow-ups (the offline rules: 21, 21, 22 and 0 of
 2). RAGAS on 6 answers through the whole flow: faithfulness 0.93, relevancy 0.97 (`results/kiosk_ragas.json`).
 
-## Results (honest numbers, small test sets)
+## Results of the document-answering core (honest numbers, small test sets)
+
+These were measured on the question-and-answer core that both modes share.
 
 **Retrieval** (39 starter questions = 13 topics x 3 languages; the Hindi and Telugu wording is machine-drafted)
 
@@ -171,8 +174,16 @@ What this shows, and what it does not:
 | Real farmer questions (KCC open data) | `scripts/fetch_kcc_sample.py`, `scripts/build_real_questions.py` |
 | SQLite state, message de-duplication | `pingfarm/state.py` |
 | WhatsApp webhook, signature check, web chat page | `pingfarm/whatsapp.py`, `pingfarm/app.py`, `pingfarm/static/` |
+| Village-centre conversation (LangGraph), farmer profiles, buttons | `pingfarm/kiosk/flow.py`, `store.py`, `words.py` |
+| Gemini through LangChain: reading, translating, leaf second opinion, and the code checks on each | `pingfarm/kiosk/brain.py` |
+| Soil kit crop check; selling after transport | `pingfarm/kiosk/soil.py`, `selling.py` |
+| Soil moisture model, its training and its field check | `pingfarm/tools/moisture.py`, `scripts/train_soil_model.py`, `scripts/check_soil_model_on_sensors.py` |
+| Chitti the squirrel (our own drawing) | `scripts/draw_mascot.py`, `pingfarm/static/mascot/` |
+| Language check and RAGAS on the whole kiosk flow | `scripts/eval_understanding.py`, `scripts/eval_kiosk_ragas.py` |
 
 ## Safety rules (design constraints, enforced in code)
+- Kiosk: a number taken from a message must have been typed; a translation must keep the numbers, product names, ticks,
+  crosses and script, or English is sent; no price is invented; two leaf opinions that disagree give no diagnosis.
 - Never state a pesticide dose that the retrieved sources do not give **for that product** (`dose_guard` and `dose_pairs.py`; also Hindi/Telugu numerals and unit words, and medicine units: mg, mcg, IU, tablets, drops).
   Checked by giving every dose in the documents to a different product from the same page: 882 of 882 swapped sentences removed (the old check removed 0), all 324 correct ones kept, and no change to 74 saved model answers. The attack uses names the guard knows, so unknown names and spellings are not covered by that number.
   Limit: the guard trusts what the retrieved sources say, so an amount written inside a poisoned source would pass; the defence is a fixed public corpus (`tests/test_guardrails.py` records this).
@@ -189,7 +200,10 @@ python -m venv <somewhere>/pingfarm-venv   # then activate it
 pip install -r requirements.txt
 python scripts/fetch_corpus.py              # downloads the source documents
 python scripts/build_starter_questions.py   # writes data/eval/questions.jsonl
-python -m pytest -q tests                   # 201 tests, 1 skips if FAISS cannot load (about 4 minutes)
+python -m pytest -q tests                   # 230 pass, 1 skips if FAISS cannot load (about 7 minutes)
+python scripts/train_soil_model.py          # re-trains the soil moisture model (free weather archive, no key)
+python scripts/eval_understanding.py        # Telugu and Tamil understanding (needs GEMINI_API_KEY)
+python scripts/eval_kiosk_ragas.py          # RAGAS on the village-centre flow (needs GEMINI_API_KEY)
 python -m pingfarm.evalkit.run_eval         # every retrieval experiment (--quick skips the reranker)
 python scripts/build_answer_questions.py    # writes data/eval/answer_questions.jsonl (61 questions)
 python -m pingfarm.evalkit.answer_eval      # runs the real agent on them (needs GEMINI_API_KEY); --answerer langchain for the LangChain version
@@ -217,11 +231,12 @@ uvicorn pingfarm.app:app --reload           # chat page at http://127.0.0.1:8000
   Of the 38 real-question misses (of 153), the right page was in the top 20 every time, so they are ranking failures;
   blight is the largest group and 10 had the wrong crop's page on top (`results/error_analysis.csv`).
 - The weather-risk, soil-fit and market features are screening rules from the documents, not validated forecasts;
-  prices are not profit; there is no soil measurement.
+  prices are not profit; soil readings come only from the farmer's own test kit (kiosk mode).
 - PlantVillage may contain several photos of one leaf; its train/test split was not independently checked,
   so the lab score is an upper bound.
 - The reranker lowers English real-question Hit@3 a little (see D36).
-- Romanised Hindi/Telugu ("mera tamatar ka bhav") intent detection is only partly handled (about 79% on a small set).
+- Classic mode: romanised Hindi/Telugu ("mera tamatar ka bhav") intent detection is only partly handled (about 79% on
+  a small set). Kiosk mode reads it with Gemini instead.
 - The price and markets tools were tested on recorded sample data only; WhatsApp and the Claude answerer were not
   exercised live. Gemini replies were checked end to end (web page, Telegram) on 2026-11-13, but a native speaker
   should still read the Hindi and Telugu ones.
@@ -242,4 +257,4 @@ uvicorn pingfarm.app:app --reload           # chat page at http://127.0.0.1:8000
 ## How this was built
 PingFarm was built as a learning project with Claude (an AI assistant) writing most of the code, tests, notebooks
 and study guide with me, step by step. I review the results, and the numbers above come from runs saved in `results/`.
-Hindi and Telugu wording was machine-drafted and is marked for a native speaker to check.
+Hindi, Telugu and Tamil wording was machine-drafted and needs a native speaker to check it.

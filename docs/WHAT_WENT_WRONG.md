@@ -37,8 +37,23 @@ Kept on purpose. A project that only lists successes hides what was learned. Dat
 | Temperature scaling made calibration worse (0.098 to 0.130) | Over-fitting on a small set | Rejected and recorded (D-table) |
 | Bot told Telegram users to "attach, then Location" (a WhatsApp habit) and printed `[2]` markers that matched nothing | The shared agent carried WhatsApp wording, and citation numbers count retrieved passages while the source list is de-duplicated by document | Place names can be typed (D44); Telegram replies are formatted in the channel layer |
 
+## Village computer-centre version (2026-12-09)
+
+| What happened | Cause | Fix |
+|---|---|---|
+| A translated reply showed a cross where the English had a tick | The model rewrote the symbols | Ticks and crosses must match, or English is sent |
+| Translations added greetings and a sentence about the village | The model "made it friendlier" | Stricter instructions and checks on facts and length |
+| A Tamil farmer got a Hindi answer | Hindi source pages pulled the writer into Hindi | Write in English, translate once, check the script |
+| "5 quintal" became a market price | A loose pattern | A price needs "per" or a distance |
+| A crop was recommended knowing only the month | The scoring counted season alone | No verdict without pH or weather |
+| The soil model lost to "no change" on real field probes (0.036 against 0.028) | Irrigated field, 20 cm probes; trained on weather re-analysis of the top 7 cm | Not fixed. The bot says the figure is only the weather's effect |
+| The privacy page said leaf photos stay on our server | Written before Gemini looked at photos | Rewritten, including the shared-computer risk |
+| Government price service timed out again | Their server | The bot asks the farmer for the price |
+| Replies take 5 to 40 seconds | Up to three Gemini calls on the free tier, and busy models | Not fixed |
+
 ## Mistakes in how I worked (kept honest)
 
+- An edit script turned `\n` inside a line of code into a real line break; the full test run caught it before commit.
 - Claimed delivery too early (row 4 above).
 - Used `git stash` in a shared folder once, against the shared-folder rule; undone at once and disclosed.
 - Nearly saved the wrong country (Algeria) in Meta's form through a keyboard slip; caught before saving.
