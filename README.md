@@ -9,7 +9,7 @@ Scope: **tomato and potato**.
 
 > **Status (version 3, 9 December 2026):** built and tested, running as a Telegram bot from a laptop, with Gemini reading,
 > translating and writing. **Not done:** any trial with real farmers, a native speaker's check of the wording, voice notes,
-> live mandi prices (the government server times out), hosting.
+> a live price feed with no person in the loop (the government site needs a captcha), hosting.
 >
 > **How it got here:** [docs/PROGRESSION.md](docs/PROGRESSION.md) (every version, what was tried, what was dropped).
 > Choices: [DECISIONS.md](DECISIONS.md). Failures: [docs/WHAT_WENT_WRONG.md](docs/WHAT_WENT_WRONG.md). Running it:
@@ -200,7 +200,7 @@ python -m venv <somewhere>/pingfarm-venv   # then activate it
 pip install -r requirements.txt
 python scripts/fetch_corpus.py              # downloads the source documents
 python scripts/build_starter_questions.py   # writes data/eval/questions.jsonl
-python -m pytest -q tests                   # 246 pass, 1 skips if FAISS cannot load (about 7 minutes)
+python -m pytest -q tests                   # 257 pass, 1 skips if FAISS cannot load (about 7 minutes)
 python scripts/train_soil_model.py          # re-trains the soil moisture model (free weather archive, no key)
 python scripts/eval_understanding.py        # Telugu and Tamil understanding (needs GEMINI_API_KEY)
 python scripts/eval_kiosk_ragas.py          # RAGAS on the village-centre flow (needs GEMINI_API_KEY)
@@ -220,7 +220,7 @@ uvicorn pingfarm.app:app --reload           # chat page at http://127.0.0.1:8000
 - Kiosk mode: Telugu, Tamil and Hindi wording is machine-written; a native speaker should check it. When a translation
   fails a check, that reply arrives in English.
 - Kiosk mode: one reply can take 5 to 40 seconds on Gemini's free tier, and the free daily limit is small.
-- Kiosk mode: the government price service timed out in every test (on 10 December even a 3-row request with no filter took over 40 seconds), so selling needs prices typed by the farmer.
+- Kiosk mode prices: the old data.gov.in service timed out in every test, so the kiosk uses Agmarknet 2.0's state report instead. It needs a captcha: when nothing recent is saved for the farmer's state, Chitti sends the captcha picture, the farmer types the letters, and that state's tomato and potato prices are saved for everyone for up to 4 days (decision D60). Without a captcha answer the farmer types a price; a price is never invented. Mandis near the farmer come from a shipped list of 4,179 government markets (`data/mandis.json`), placed by town name: positions are the town, not the yard, and some markets could not be placed.
   Distances are straight lines, so real transport costs more.
 - Kiosk mode: crop choice covers tomato and potato only. N, P and K readings are recorded but not turned into a dose.
 - Kiosk mode: no proactive alerts, and the web chat page does not draw the buttons (use Telegram).

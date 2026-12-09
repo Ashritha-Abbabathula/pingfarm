@@ -23,7 +23,7 @@ from ..agent import ASK_BETTER_PHOTO, ASK_LOCATION, LABEL_TO_QUERY, Agent, Reply
 from ..profile import parse_alert_command, parse_place, parse_soil, wants_deletion
 from ..redact import mask
 from ..telegram_channel import PIN_BUTTON, format_reply
-from ..tools import mandi_directory
+from ..tools import agmarknet, mandi_directory
 from ..tools import markets as markets_tool
 from ..tools import moisture as moisture_tool
 from . import selling, soil, words
@@ -46,6 +46,7 @@ NEAR_MANDI = re.compile(r"\b(mandis?|markets?|apmc)\b.*\b(near|nearby|nearest|ar
 class KioskReply(Reply):
     buttons: list = field(default_factory=list)
     sticker: str | None = None  # which picture of Chitti the squirrel goes with it
+    photo: bytes | None = None  # a picture to send first (the government site's captcha)
 
 
 class S(TypedDict, total=False):
@@ -62,6 +63,7 @@ class S(TypedDict, total=False):
     abstained: bool
     buttons: list | None
     sticker: str
+    photo: bytes | None
     trace: list
     reply: KioskReply
 
@@ -200,6 +202,8 @@ class KioskAgent:
 
         crop_tap = {"🍅 Tomato": "tomato", "🥔 Potato": "potato"}.get(text)
         pending = data.get("pending")
+        if pending == "captcha" and data.get("captcha") and text and (re.fullmatch(r"[A-Za-z0-9]{4,8}", text.strip()) or text.strip().lower() in ("skip", "cancel")):
+            return self._captcha_answer(s, text)  # the letters from the picture we sent
         bare = re.fullmatch(r"\s*(?:rs\.?\s*)?\d+(?:\.\d+)?\s*(kg|kgs|quintal|quintals|tonne|tonnes|ton|tons)?\s*", digits(text), re.I)
         if crop_tap or (bare and pending in ("quantity", "cost")):  # the answer to what we just asked
             u = Understanding(language=language, romanised=romanised, intent="sell", english=text, crop=crop_tap)
@@ -499,8 +503,16 @@ class KioskAgent:
         offers = [selling.Offer(**o) for o in sell.get("offers", [])]
         source = []
         if not offers:
-            offers = self._mandi_offers(sell["crop"], profile, trace)
-            source = [{"title": "Agmarknet mandi prices via data.gov.in", "url": "https://data.gov.in", "doc_id": "agmarknet"}]
+            found = self._mandi_offers(sell["crop"], profile, trace)
+            if found is None:  # nothing recent saved for this state: a person must solve one captcha for everyone
+                asked = self._ask_captcha(farmer, data, profile, trace, "🔐 To get today's government mandi prices I need you to type the letters "
+                                          "in this picture (the government site asks this). One answer is enough for every farmer in your state today.")
+                if asked:
+                    return asked
+                found = []
+            offers = found
+            source = [{"title": "Agmarknet 2.0, the government's mandi price service (agmarknet.gov.in)", "url": "https://agmarknet.gov.in",
+                       "doc_id": "agmarknet"}]
         if not offers:
             near = mandi_directory.nearest(profile.lat, profile.lon, k=5) if profile.lat is not None else []
             if near:
@@ -543,20 +555,82 @@ class KioskAgent:
         return {"market": market.strip().title(), "km": round(float(km), 1), "price_per_quintal": price * 100 if per_kg else price,
                 "when": "you told me"}
 
-    def _mandi_offers(self, crop: str, profile, trace) -> list[selling.Offer]:
+    def _mandi_offers(self, crop: str, profile, trace) -> list[selling.Offer] | None:
+        """Offers from the saved state report. None = nothing recent is saved (a captcha is needed); [] = saved but no usable market."""
         try:
-            state = profile.state
-            if not state:
-                state, _ = self.place_fn(profile.lat, profile.lon)
-            records = self.agent.price_fn(crop.title(), state)
-            if not records:
-                trace.append("price service: no records")
-                return []
-            markets = markets_tool.build_markets(records, profile.lat, profile.lon, self.state, self.agent.geocode_fn)
+            state = profile.state or self.place_fn(profile.lat, profile.lon)[0]
+            records = agmarknet.fresh_records(state, crop, self.today_fn()) if state else []
         except Exception as exc:
-            trace.append(f"price error: {type(exc).__name__}")
+            trace.append(f"price cache error: {type(exc).__name__}")
             return []
-        return [selling.Offer(m.name, m.km, m.price, m.date) for m in markets if m.km is not None][:6]
+        if records is None:
+            trace.append("no recent saved prices for this state")
+            return None
+        offers = []
+        for r in records:
+            pos = mandi_directory.position_of(r.market)
+            if pos:
+                km = markets_tool.haversine_km(profile.lat, profile.lon, *pos)
+                if km <= 150:
+                    offers.append(selling.Offer(mandi_directory.short_name(r.market), round(km, 1), r.modal_price, r.date))
+        trace.append(f"saved prices: {len(records)} markets, {len(offers)} placed within 150 km")
+        return sorted(offers, key=lambda o: o.km)[:6]
+
+    def _ask_captcha(self, farmer: str, data: dict, profile, trace, lead: str, tries: int = 0) -> dict | None:
+        """A captcha picture for the farmer to read. None if the service cannot give one (then the typed route is used)."""
+        try:
+            state = profile.state or self.place_fn(profile.lat, profile.lon)[0]
+            sid = agmarknet.state_id(state) if state else None
+            if sid is None:
+                return None
+            key, png = agmarknet.new_captcha()
+        except Exception as exc:
+            trace.append(f"captcha not available: {type(exc).__name__}")
+            return None
+        data["captcha"] = {"key": key, "state": state, "sid": sid, "tries": tries}
+        data["pending"] = "captcha"
+        self.farmers.save(farmer, data)
+        trace.append("asked the farmer for a captcha")
+        return {"english": lead + "\nType the letters and numbers exactly as you see them (capital and small letters matter). "
+                                  "Or type skip.",
+                "photo": png}
+
+    def _captcha_answer(self, s: S, text: str) -> dict:
+        """The farmer's answer to a captcha: get the state's report, save it, and carry on with the sale."""
+        farmer, data, trace = s["farmer"], s["data"], s["trace"]
+        cap = data["captcha"]
+        language, romanised = self._lang(data)
+        profile = self.state.get_user(farmer)
+        if text.strip().lower() in ("skip", "cancel"):
+            data.pop("captcha", None)
+            data["pending"] = "offer"
+            self.farmers.save(farmer, data)
+            near = mandi_directory.nearest(profile.lat, profile.lon, k=5) if profile.lat is not None else []
+            tail = (f"🏪 Mandis near you:\n{mandi_directory.describe(near)}\n" if near else "") + SELL_PRICE_HELP
+            return {"route": "speak", "english": "👍 No problem. " + tail}
+        try:
+            day = agmarknet.request_day(self.today_fn())
+            raw = agmarknet.fetch_report(cap["sid"], day, text, cap["key"])
+            agmarknet.save(cap["state"], day, agmarknet.parse(raw))
+            trace.append(f"saved the {cap['state']} report for {day}")
+        except agmarknet.CaptchaWrong:
+            if cap["tries"] + 1 >= 3:
+                data.pop("captcha", None)
+                data["pending"] = "offer"
+                self.farmers.save(farmer, data)
+                return {"route": "speak", "english": "🤔 That did not match three times, so I will stop. " + SELL_PRICE_HELP}
+            again = self._ask_captcha(farmer, data, profile, trace, "🤔 That did not match. Here is a new picture.", cap["tries"] + 1)
+            return {"route": "speak", **(again or {"english": SELL_PRICE_HELP})}
+        except (agmarknet.NoData, agmarknet.ServiceDown) as exc:
+            data.pop("captcha", None)
+            data["pending"] = "offer"
+            self.farmers.save(farmer, data)
+            trace.append(f"price report not available: {type(exc).__name__}")
+            return {"route": "speak", "english": "📡 The government site had no price report for your state right now, and I will not guess a price.\n" + SELL_PRICE_HELP}
+        data.pop("captcha", None)
+        data["pending"] = None
+        self.farmers.save(farmer, data)
+        return {"route": "sell", "u": Understanding(language=language, romanised=romanised, intent="sell", english=text)}
 
     # ------------------------------------------------------------------ small talk and the way out
     def node_chat(self, s: S) -> dict:
@@ -590,4 +664,4 @@ class KioskAgent:
         elif mood:
             self._mood[s["chat"]] = mood
         return {"reply": KioskReply("🐿️ " + text, s.get("sources") or [], bool(s.get("abstained")), trace,
-                                    buttons=buttons, sticker=mood)}
+                                    buttons=buttons, sticker=mood, photo=s.get("photo"))}

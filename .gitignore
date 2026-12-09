@@ -26,3 +26,4 @@ results/answer_eval_runs*.jsonl
 # soil moisture model: records are re-fetched by scripts/train_soil_model.py; the small trained file is kept
 data/soil/
 !models/soil_moisture.joblib
+data/price_cache/

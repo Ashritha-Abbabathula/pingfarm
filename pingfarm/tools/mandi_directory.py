@@ -73,3 +73,13 @@ def find(name: str, lat: float | None = None, lon: float | None = None, rows: li
 
 def describe(rows: list[dict]) -> str:
     return "\n".join(f"• {r['short']} ({r['district']}), about {r['km']} km" for r in rows)
+
+
+def _by_exact_name() -> dict[str, dict]:
+    return {r["name"].strip(): r for r in load()}
+
+
+def position_of(market_name: str) -> tuple[float, float] | None:
+    """Where a market is, by the exact name Agmarknet's price report uses for it. None if we could not place it."""
+    r = _by_exact_name().get(market_name.strip())
+    return (r["lat"], r["lon"]) if r else None

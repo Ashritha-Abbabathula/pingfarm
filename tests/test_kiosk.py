@@ -145,6 +145,19 @@ class FakeBrain(Brain):
         return LeafView(label=self.leaf, seen="spots") if self.leaf else None
 
 
+@pytest.fixture(autouse=True)
+def no_real_price_service(tmp_path, monkeypatch):
+    """Tests never touch the government site or the real saved prices: an empty cache, and no captcha unless a test brings one."""
+    from pingfarm.tools import agmarknet
+
+    monkeypatch.setattr(agmarknet, "CACHE_DIR", tmp_path / "price_cache")
+    monkeypatch.setattr(agmarknet, "state_id", lambda name, client=None: 2)
+
+    def unavailable(client=None):
+        raise agmarknet.ServiceDown("test")
+    monkeypatch.setattr(agmarknet, "new_captcha", unavailable)
+
+
 def make_kiosk(parts, classifier=None, leaf=None, price_fn=None):
     from pingfarm.agent import Agent
     from pingfarm.kiosk import KioskAgent
@@ -227,18 +240,77 @@ def test_selling_asks_then_uses_typed_prices_when_the_service_is_down(parts):
     assert two.text.index("Madanapalle") < two.text.index("Kolar")
 
 
-@needs_corpus
-def test_selling_uses_mandi_prices_when_they_arrive(parts):
-    from pingfarm.tools.prices import PriceRecord
+MARKETS = [{"id": 1, "name": "Madanapalli APMC", "state": "Andhra Pradesh", "district": "Annamayya", "lat": 13.5558, "lon": 78.5014},
+           {"id": 2, "name": "Punganur APMC", "state": "Andhra Pradesh", "district": "Chittoor", "lat": 13.3667, "lon": 78.5700}]
 
-    records = [PriceRecord("Madanapalle", "Annamayya", "Andhra Pradesh", "Tomato", "09/11/2026", 1600, 1400, 1800)]
-    k = make_kiosk(parts, price_fn=lambda crop, state: records)
+
+def save_report(day=date(2026, 11, 9)):
+    from pingfarm.tools import agmarknet
+
+    agmarknet.save("Andhra Pradesh", day, [
+        {"market": "Madanapalli APMC", "commodity": "Tomato", "variety": "Local", "modal": 1900.0, "min": 1500.0, "max": 2100.0, "arrivals": 90.0, "arrivals_unit": "Metric Tonnes"},
+        {"market": "Punganur APMC", "commodity": "Tomato", "variety": "Hybrid", "modal": 1600.0, "min": 1200.0, "max": 1900.0, "arrivals": 9.0, "arrivals_unit": "Metric Tonnes"}])
+
+
+def start_sale(k):
+    for step in ("💰 Sell", "🍅 Tomato", "500 kg", "15"):
+        r = k.handle("pc", step)
+    return r
+
+
+@needs_corpus
+def test_selling_uses_the_saved_government_prices_with_their_date(parts, monkeypatch):
+    from pingfarm.tools import mandi_directory
+
+    monkeypatch.setattr(mandi_directory, "load", lambda: MARKETS)
+    save_report()
+    k = make_kiosk(parts)
     sign_in(k)
-    k.handle("pc", "💰 Sell")
-    k.handle("pc", "🍅 Tomato")
-    k.handle("pc", "500 kg")
-    r = k.handle("pc", "15")
-    assert "Rs 1600 per quintal" in r.text and "09/11/2026" in r.text
+    r = start_sale(k)
+    assert "Rs 1900 per quintal" in r.text and "09/11/2026" in r.text and "Madanapalli" in r.text
+    assert "will not guess" not in r.text
+
+
+@needs_corpus
+def test_with_no_saved_prices_the_farmer_gets_a_captcha_and_the_answer_unlocks_the_prices(parts, monkeypatch):
+    from pingfarm.tools import agmarknet, mandi_directory
+
+    monkeypatch.setattr(mandi_directory, "load", lambda: MARKETS)
+    monkeypatch.setattr(agmarknet, "new_captcha", lambda client=None: ("key-1", b"PNGDATA"))
+    seen = {}
+
+    def fake_fetch(sid, day, answer, key, client=None):
+        seen.update(sid=sid, answer=answer, key=key)
+        if answer != "AbC123":
+            raise agmarknet.CaptchaWrong()
+        return {"commodityGroups": [{"commodities": [{"commodityName": "Tomato", "markets": [
+            {"marketCenter": "Madanapalli APMC", "data": [{"variety": "Local", "modalPrice": 1900.0, "minimumPrice": 1500.0, "maximumPrice": 2100.0,
+                                                          "arrivals": 90.0, "unitOfArrivals": "Metric Tonnes", "unitOfPrice": "Rs./Quintal"}]}]}]}]}
+    monkeypatch.setattr(agmarknet, "fetch_report", fake_fetch)
+    k = make_kiosk(parts)
+    sign_in(k)
+    asked = start_sale(k)
+    assert asked.photo == b"PNGDATA" and "letters" in asked.text
+    wrong = k.handle("pc", "zzzz11")
+    assert wrong.photo == b"PNGDATA" and "did not match" in wrong.text
+    done = k.handle("pc", "AbC123")
+    assert seen == {"sid": 2, "answer": "AbC123", "key": "key-1"}
+    assert "Rs 1900 per quintal" in done.text and "Madanapalli" in done.text and done.photo is None
+    again = k.handle("pc", "💰 Sell")  # saved for everyone today: no second captcha
+    assert again.photo is None
+
+
+@needs_corpus
+def test_skipping_the_captcha_falls_back_to_typed_prices_and_the_nearby_list(parts, monkeypatch):
+    from pingfarm.tools import agmarknet, mandi_directory
+
+    monkeypatch.setattr(mandi_directory, "load", lambda: MARKETS)
+    monkeypatch.setattr(agmarknet, "new_captcha", lambda client=None: ("key-1", b"PNGDATA"))
+    k = make_kiosk(parts)
+    sign_in(k)
+    assert start_sale(k).photo == b"PNGDATA"
+    r = k.handle("pc", "skip")
+    assert "Mandis near you" in r.text and "Punganur" in r.text and r.photo is None
 
 
 @needs_corpus

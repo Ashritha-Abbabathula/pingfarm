@@ -232,6 +232,8 @@ def _handle(agent, wa, msg) -> None:
                 body += "\n\nSources: " + "; ".join(s["title"] for s in reply.sources[:2])
         buttons = getattr(reply, "buttons", None)
         if buttons is not None and hasattr(wa, "send_sticker"):  # a channel with buttons and stickers (Telegram)
+            if getattr(reply, "photo", None) and hasattr(wa, "send_photo"):
+                wa.send_photo(msg.sender, reply.photo)
             if reply.sticker:
                 wa.send_sticker(msg.sender, reply.sticker)
             wa.send_text(msg.sender, body, buttons=buttons)

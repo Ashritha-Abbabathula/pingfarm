@@ -78,6 +78,7 @@ class TelegramClient:
         self.dry_run = dry_run if dry_run is not None else not self.token
         self.sent: list[tuple[str, str]] = []
         self.keyboards: list[list] = []      # the buttons sent with each of those messages
+        self.photos: list[bytes] = []
         self.stickers: list[str] = []
 
     def _url(self, method: str) -> str:
@@ -98,6 +99,17 @@ class TelegramClient:
                                             "resize_keyboard": True, "is_persistent": True}
                                            if buttons else {"remove_keyboard": True})
             httpx.post(self._url("sendMessage"), json=message, timeout=20).raise_for_status()
+
+    def send_photo(self, to: str, png: bytes):
+        """A picture (the government site's captcha). Never worth failing a reply over."""
+        self.photos.append(png)
+        if self.dry_run:
+            return
+        try:
+            httpx.post(self._url("sendPhoto"), data={"chat_id": to}, files={"photo": ("captcha.png", png, "image/png")},
+                       timeout=20).raise_for_status()
+        except Exception as e:
+            log.warning("photo not sent: %s", type(e).__name__)
 
     def send_sticker(self, to: str, mood: str):
         """A picture of Chitti. Never worth failing a reply over."""
