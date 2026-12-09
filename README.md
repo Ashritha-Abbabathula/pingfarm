@@ -200,7 +200,7 @@ python -m venv <somewhere>/pingfarm-venv   # then activate it
 pip install -r requirements.txt
 python scripts/fetch_corpus.py              # downloads the source documents
 python scripts/build_starter_questions.py   # writes data/eval/questions.jsonl
-python -m pytest -q tests                   # 238 pass, 1 skips if FAISS cannot load (about 7 minutes)
+python -m pytest -q tests                   # 246 pass, 1 skips if FAISS cannot load (about 7 minutes)
 python scripts/train_soil_model.py          # re-trains the soil moisture model (free weather archive, no key)
 python scripts/eval_understanding.py        # Telugu and Tamil understanding (needs GEMINI_API_KEY)
 python scripts/eval_kiosk_ragas.py          # RAGAS on the village-centre flow (needs GEMINI_API_KEY)
