@@ -19,6 +19,8 @@ import httpx
 
 from .whatsapp import Incoming
 
+PIN_BUTTON = "📍 Share exact location"   # a key that makes Telegram send the phone's GPS spot
+
 API = "https://api.telegram.org"
 MAX_BODY = 4000  # Telegram allows 4096 characters per message
 STICKERS = Path(__file__).resolve().parent / "static" / "mascot"
@@ -91,7 +93,8 @@ class TelegramClient:
         for i in parts:
             message = {"chat_id": to, "text": body[i:i + MAX_BODY], "disable_web_page_preview": True}  # no big link cards
             if buttons is not None and i == parts[-1]:
-                message["reply_markup"] = ({"keyboard": [[{"text": label} for label in row] for row in buttons],
+                message["reply_markup"] = ({"keyboard": [[({"text": label, "request_location": True} if label == PIN_BUTTON else {"text": label})
+                                                          for label in row] for row in buttons],
                                             "resize_keyboard": True, "is_persistent": True}
                                            if buttons else {"remove_keyboard": True})
             httpx.post(self._url("sendMessage"), json=message, timeout=20).raise_for_status()

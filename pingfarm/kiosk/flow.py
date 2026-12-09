@@ -22,7 +22,8 @@ from .. import banned
 from ..agent import ASK_BETTER_PHOTO, ASK_LOCATION, LABEL_TO_QUERY, Agent, Reply
 from ..profile import parse_alert_command, parse_place, parse_soil, wants_deletion
 from ..redact import mask
-from ..telegram_channel import format_reply
+from ..telegram_channel import PIN_BUTTON, format_reply
+from ..tools import mandi_directory
 from ..tools import markets as markets_tool
 from ..tools import moisture as moisture_tool
 from . import selling, soil, words
@@ -37,6 +38,8 @@ OFF_TOPIC = ("I can help with tomato and potato: which one to plant, watering, s
              "selling. Tap a button below 👇")
 READING_KEYS = ("ph", "moisture_pct", "humidity_pct", "temperature_c", "nitrogen", "phosphorus", "potassium")
 KIT_FRESH_SECONDS = 36 * 3600
+NEAR_MANDI = re.compile(r"\b(mandis?|markets?|apmc)\b.*\b(near|nearby|nearest|around|close|closest)\b|"
+                        r"\b(near|nearby|nearest|closest)\b.*\b(mandis?|markets?|apmc)\b", re.I)
 
 
 @dataclass
@@ -141,8 +144,9 @@ class KioskAgent:
                 data["language"], data["romanised"] = words.LANGUAGE_BUTTONS[text]
                 self.farmers.save(farmer, data)
                 self.farmers.set_session(chat, farmer, "village")
-                return {"english": "📍 Which village or town is your field in? Type the name and state, for example:\nMadanapalle, Andhra Pradesh",
-                        "farmer": farmer, "data": data, "buttons": []}
+                return {"english": "📍 Where is your field? Tap the button to share the exact spot from your phone, or type the "
+                                   "village and state, for example:\nMadanapalle, Andhra Pradesh",
+                        "farmer": farmer, "data": data, "buttons": [[PIN_BUTTON]]}
             stage = None  # they just started talking: carry on
         self.farmers.set_session(chat, farmer, stage)
         out = {"farmer": farmer, "data": data}
@@ -215,6 +219,8 @@ class KioskAgent:
             return {"route": "speak", "english": "Type your question, send a leaf photo, or tap a button 👇"}
         if pending == "offer" and selling.parse_offer(digits(text)):  # a plainly typed market line: no model needed
             return {"route": "sell", "u": Understanding(language=language, romanised=romanised, intent="sell", english=text)}
+        if NEAR_MANDI.search(text):  # "mandis near me": answered from the shipped list, no model, no price service
+            return {"route": "speak", "english": self._near_mandis(farmer)}
         safe_text = mask(text)  # phone and ID numbers never reach the model
         u, reader = self.brain.understand(safe_text, self.state.recent_history(farmer, 6), (language, romanised))
         trace.append(f"read by {reader}: intent={u.intent} language={u.language}{' (English letters)' if u.romanised else ''}")
@@ -307,9 +313,20 @@ class KioskAgent:
             trace.append(f"soil model: {out.today:.3f} -> {out.in_3_days:.3f} ({'kit' if out.from_kit else 'area estimate'})")
         return out
 
+    def _near_mandis(self, farmer: str) -> str:
+        profile = self.state.get_user(farmer)
+        if profile.lat is None:
+            return "📍 Tell me where your field is first (share the exact spot, or type the village and state), then ask again."
+        near = mandi_directory.nearest(profile.lat, profile.lon, k=6)
+        if not near:
+            return "I could not find a government mandi within 150 km of that spot. Try a bigger town nearby."
+        return ("🏪 Government mandis near you (straight-line distance, from the town's position):\n"
+                f"{mandi_directory.describe(near)}\nTap 💰 Sell to compare them. I do not know today's prices there: ask at the mandi.")
+
     def _ask_village(self, chat: str, farmer: str) -> str:
         self.farmers.set_session(chat, farmer, "village")
-        return "📍 First tell me your village or town and state, for example:\nMadanapalle, Andhra Pradesh"
+        return ("📍 First tell me where your field is. Share the exact spot with the button, or type the village and state, "
+                "for example:\nMadanapalle, Andhra Pradesh")
 
     # ------------------------------------------------------------------ soil kit and crop choice
     def node_soil(self, s: S) -> dict:
@@ -485,6 +502,12 @@ class KioskAgent:
             offers = self._mandi_offers(sell["crop"], profile, trace)
             source = [{"title": "Agmarknet mandi prices via data.gov.in", "url": "https://data.gov.in", "doc_id": "agmarknet"}]
         if not offers:
+            near = mandi_directory.nearest(profile.lat, profile.lon, k=5) if profile.lat is not None else []
+            if near:
+                trace.append(f"no prices; listed {len(near)} nearby mandis")
+                return ask("offer", "📡 I cannot get today's government mandi prices right now, and I will not guess a price.\n"
+                           f"🏪 Mandis near you (straight-line distance):\n{mandi_directory.describe(near)}\n"
+                           f"Ask at one of them, then type its price. For example:\n{near[0]['short']} 1800 per quintal")
             return ask("offer", "📡 I cannot get today's government mandi prices right now, and I will not guess a price.\n"
                        + SELL_PRICE_HELP)
         results = selling.compare(offers, sell["quantity_kg"], sell["cost_per_km"])
@@ -505,6 +528,10 @@ class KioskAgent:
             unit, km = unit or line[2], km if km is not None else line[3]
         if price is None or not market:
             return None
+        if km is None and profile.lat is not None:
+            known = mandi_directory.find(market, profile.lat, profile.lon)
+            if known and known["km"] is not None:
+                market, km = known["short"], known["km"]
         if km is None and profile.lat is not None:
             pos = self.agent.geocode_fn(market, profile.state, self.state)
             if pos:

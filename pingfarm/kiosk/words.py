@@ -18,7 +18,7 @@ START_WORDS = {START.lower(), "start", "/start", "hello", "hi"}  # Telegram's ow
 NEW_FARMER = "➕ New farmer"
 LANGUAGE_BUTTONS = {"English": ("en", False), "తెలుగు": ("te", False), "தமிழ்": ("ta", False), "हिन्दी": ("hi", False),
                     "Telugu (abc)": ("te", True), "Tamil (abc)": ("ta", True)}
-CROP_BUTTONS = ["🍅 Tomato", "🥔 Potato"]
+CROP_BUTTONS =["🍅 Tomato", "🥔 Potato"]
 ACTION_OF = {label: ACTIONS[i] for row in LABELS.values() for i, label in enumerate(row)}
 
 

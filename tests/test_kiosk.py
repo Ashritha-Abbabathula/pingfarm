@@ -308,3 +308,33 @@ def test_bare_numbers_are_not_guessed_when_unclear_or_impossible(text):
     from pingfarm.kiosk.brain import bare_readings
 
     assert bare_readings(text) == {}
+
+
+@needs_corpus
+def test_when_prices_are_down_the_nearest_mandis_are_listed_and_a_typed_price_gets_its_distance(parts, monkeypatch):
+    from pingfarm.tools import mandi_directory
+
+    rows = [{"id": 1, "name": "Madanapalle APMC", "state": "Andhra Pradesh", "district": "Annamayya", "lat": 13.5558, "lon": 78.5014},
+            {"id": 2, "name": "Punganur APMC", "state": "Andhra Pradesh", "district": "Chittoor", "lat": 13.3667, "lon": 78.5700},
+            {"id": 3, "name": "Pachora APMC", "state": "Maharashtra", "district": "Jalgaon", "lat": 20.6678, "lon": 75.3505}]
+    monkeypatch.setattr(mandi_directory, "load", lambda: rows)
+    k = make_kiosk(parts)
+    sign_in(k)
+    for step in ("💰 Sell", "🍅 Tomato", "500 kg", "15"):
+        r = k.handle("pc", step)
+    assert "will not guess a price" in r.text and "Madanapalle (Annamayya), about" in r.text and "Punganur" in r.text
+    assert "Pachora" not in r.text                                      # far away: not "near"
+    priced = k.handle("pc", "Punganur 1700 per quintal")                 # no distance typed: taken from the directory
+    assert "Punganur" in priced.text and "Rs 1700" in priced.text
+
+
+@needs_corpus
+def test_asking_for_mandis_near_me_lists_them_without_prices(parts, monkeypatch):
+    from pingfarm.tools import mandi_directory
+
+    rows = [{"id": 1, "name": "Madanapalle APMC", "state": "Andhra Pradesh", "district": "Annamayya", "lat": 13.5558, "lon": 78.5014}]
+    monkeypatch.setattr(mandi_directory, "load", lambda: rows)
+    k = make_kiosk(parts)
+    sign_in(k)
+    r = k.handle("pc", "which mandis are near me?")
+    assert "Madanapalle (Annamayya), about" in r.text and "do not know today's prices" in r.text
