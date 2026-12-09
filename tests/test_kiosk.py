@@ -293,3 +293,18 @@ def test_telegram_gets_the_sticker_then_the_buttons(parts):
     tg = TelegramClient(token="x", dry_run=True)
     _handle(make_kiosk(parts), tg, Incoming(msg_id="1", sender="pc", kind="text", text="hello"))
     assert tg.stickers == ["hello"] and tg.keyboards == [[[words.NEW_FARMER]]]
+
+
+def test_bare_numbers_are_read_in_the_order_of_the_example():
+    from pingfarm.kiosk.brain import bare_readings
+
+    assert bare_readings("6.8,30,60,28 loamy") == {"ph": 6.8, "moisture_pct": 30, "humidity_pct": 60, "temperature_c": 28}
+    assert bare_readings("6.8 30 60 28 5 6 7")["potassium"] == 7
+    assert read_by_rules("6.8,30,60,28 loamy").ph == 6.8
+
+
+@pytest.mark.parametrize("text", ["15", "500, 15, 40", "6.8, 30", "ph 6.8", "I have 6, 30 and 60", "9.5 120 60 28", "1 2 3 4 5 6 7 8"])
+def test_bare_numbers_are_not_guessed_when_unclear_or_impossible(text):
+    from pingfarm.kiosk.brain import bare_readings
+
+    assert bare_readings(text) == {}

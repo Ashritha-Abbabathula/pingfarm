@@ -200,7 +200,7 @@ python -m venv <somewhere>/pingfarm-venv   # then activate it
 pip install -r requirements.txt
 python scripts/fetch_corpus.py              # downloads the source documents
 python scripts/build_starter_questions.py   # writes data/eval/questions.jsonl
-python -m pytest -q tests                   # 230 pass, 1 skips if FAISS cannot load (about 7 minutes)
+python -m pytest -q tests                   # 238 pass, 1 skips if FAISS cannot load (about 7 minutes)
 python scripts/train_soil_model.py          # re-trains the soil moisture model (free weather archive, no key)
 python scripts/eval_understanding.py        # Telugu and Tamil understanding (needs GEMINI_API_KEY)
 python scripts/eval_kiosk_ragas.py          # RAGAS on the village-centre flow (needs GEMINI_API_KEY)
@@ -220,7 +220,7 @@ uvicorn pingfarm.app:app --reload           # chat page at http://127.0.0.1:8000
 - Kiosk mode: Telugu, Tamil and Hindi wording is machine-written; a native speaker should check it. When a translation
   fails a check, that reply arrives in English.
 - Kiosk mode: one reply can take 5 to 40 seconds on Gemini's free tier, and the free daily limit is small.
-- Kiosk mode: the government price service often timed out in testing, so selling usually needs prices typed by the farmer.
+- Kiosk mode: the government price service timed out in every test (on 10 December even a 3-row request with no filter took over 40 seconds), so selling needs prices typed by the farmer.
   Distances are straight lines, so real transport costs more.
 - Kiosk mode: crop choice covers tomato and potato only. N, P and K readings are recorded but not turned into a dose.
 - Kiosk mode: no proactive alerts, and the web chat page does not draw the buttons (use Telegram).

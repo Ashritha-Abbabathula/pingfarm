@@ -332,6 +332,11 @@ class KioskAgent:
         text, best, sources = soil.advise(ph, profile.soil, forecast, self.today_fn().month)
         trace.append(f"soil check: pH={ph} soil={profile.soil} best={best}")
         extra = []
+        if given:  # say what was read, so a wrong reading is seen at once
+            names = {"ph": "pH {:g}", "moisture_pct": "moisture {:g}%", "humidity_pct": "humidity {:g}%", "temperature_c": "temperature {:g} C"}
+            heard = [names[k].format(v) for k, v in given.items() if k in names]
+            if heard:
+                extra.append("\n🧾 I read: " + ", ".join(heard) + " (if this is wrong, type the numbers again like: ph 6.8 moisture 30 humidity 60)")
         mf = self._moisture(farmer, data, trace)
         if mf:
             where = "your reading" if mf.from_kit else "estimate for your area"

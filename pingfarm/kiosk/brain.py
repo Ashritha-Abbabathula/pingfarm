@@ -149,6 +149,25 @@ READING_PATTERNS = {
 }
 
 
+# The order the bot's own example gives: "ph 6.8 moisture 30 humidity 60 temp 28", then N P K.
+BARE_ORDER = ("ph", "moisture_pct", "humidity_pct", "temperature_c", "nitrogen", "phosphorus", "potassium")
+BARE_LIMITS = {"ph": (3, 10), "moisture_pct": (0, 100), "humidity_pct": (0, 100), "temperature_c": (-5, 60)}
+SOIL_WORDS = {"red", "black", "sandy", "loamy", "loam", "clay", "soil"}
+
+
+def bare_readings(text: str) -> dict[str, float]:
+    """"6.8, 30, 60, 28 loamy" read in the order of the example. Only when the message is nothing but 3 to 7 numbers
+    (and maybe a soil word) and every value is possible for its place; otherwise nothing, and the bot asks."""
+    rest = digits(re.sub(r"[,;/]", " ", text)).lower().split()  # split on commas first: digits() joins "1,500"
+    numbers = [w for w in rest if re.fullmatch(r"\d+(?:\.\d+)?", w)]
+    if not 3 <= len(numbers) <= len(BARE_ORDER) or any(w not in SOIL_WORDS for w in rest if w not in numbers):
+        return {}
+    found = dict(zip(BARE_ORDER, map(float, numbers)))
+    if any(not lo <= found[k] <= hi for k, (lo, hi) in BARE_LIMITS.items() if k in found):
+        return {}
+    return found
+
+
 def guess_language(text: str, previous: tuple[str, bool]) -> tuple[str, bool]:
     for code, block in SCRIPTS.items():
         if re.search(f"[{block}]", text):
@@ -166,6 +185,7 @@ def read_by_rules(text: str, previous: tuple[str, bool] = ("en", False)) -> Unde
     language, romanised = guess_language(text, previous)
     low = " " + digits(text).lower() + " "
     readings = {k: float(m.group(1)) for k, p in READING_PATTERNS.items() if (m := re.search(p, low))}
+    readings = readings or bare_readings(text)
     intent = "soil_check" if len(readings) >= 2 or "ph" in readings else next(
         (name for name, words in KEYWORDS.items() if any(w in low for w in words)), "crop_question")
     crop = "tomato" if re.search(r"tomato|thakkali|tamatar|టమా|టమో|தக்காளி|टमाटर", low) else \

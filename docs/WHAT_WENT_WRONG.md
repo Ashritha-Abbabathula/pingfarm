@@ -48,7 +48,8 @@ Kept on purpose. A project that only lists successes hides what was learned. Dat
 | A crop was recommended knowing only the month | The scoring counted season alone | No verdict without pH or weather |
 | The soil model lost to "no change" on real field probes (0.036 against 0.028) | Irrigated field, 20 cm probes; trained on weather re-analysis of the top 7 cm | Not fixed. The bot says the figure is only the weather's effect |
 | The privacy page said leaf photos stay on our server | Written before Gemini looked at photos | Rewritten, including the shared-computer risk |
-| Government price service timed out again | Their server | The bot asks the farmer for the price |
+| Government price service timed out again | Their server. The government price service did not answer: on 10 December even a request for 3 rows with no filter timed out after 40 seconds, and its data.gov.in page reportedly says this dataset has no API. No free, reliable official alternative was found, so the farmer types the price | The bot asks the farmer for the price |
+| `6.8,30,60,28 loamy` gave "pH not given" (found by a manual test in Telegram on 10 December) | Only labelled numbers were read | Bare lists are read in the order of the example, and the reply reads the numbers back |
 | Replies take 5 to 40 seconds | Up to three Gemini calls on the free tier, and busy models | Not fixed |
 
 ## Mistakes in how I worked (kept honest)

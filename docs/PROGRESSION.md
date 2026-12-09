@@ -136,11 +136,12 @@ Gradient boosted trees predicting the change in top-soil moisture over three day
 | "Tomato fits better" from the month alone | No verdict without pH or weather |
 | "Alerts on" promised alerts a shared computer cannot send | Say so instead |
 | The privacy page still said photos stay on our server | Corrected: Gemini now sees them |
+| Soil readings typed as bare numbers (`6.8,30,60,28 loamy`) were dropped, and the reply only said "pH not given" | Read a bare list in the order of the bot's own example when every value is possible, and read the numbers back in the reply |
 | An edit script broke one line of code | Caught by the full test run before committing |
 
 ### Tested, and not tested
 
 Gemini read 24 of 24 test messages correctly (language, spelling style, intent) and 2 of 2 follow-ups; the offline rules
 21, 21, 22 and 0. RAGAS on 6 answers: faithfulness 0.93, relevancy 0.97. **Not tested:** any real farmer; any native
-speaker; a real leaf photo through the two-opinion step with the live models (tested with stand-ins only); live mandi
+speaker; any real farmer's leaf photo (three web photos were tried on 10 December through the live models: our model was not sure on all three and Gemini named one disease, early blight, for the first; three photos prove nothing about accuracy); live mandi
 prices (the service timed out). The version 2.3 answer evaluation was not repeated.
